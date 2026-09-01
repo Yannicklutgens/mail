@@ -1,5 +1,5 @@
 {
-  "name": "jannesmail",
+  "name": "mail",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@jannes64/ui": "file:/home/Jannes/Documents/packages/Jannes64/ui",
+    "express": "^5.2.1",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^6.30.6"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
