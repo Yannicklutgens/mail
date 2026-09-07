@@ -1,0 +1,56 @@
+version: "3.9"
+services:
+  db:
+    image: mariadb:11
+    container_name: mailwebsite_db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_password}
+      MARIADB_USER: ${DB_USER:-app_user}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-app_password}
+      MARIADB_DATABASE: ${DB_NAME:-app_db}
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mailwebsite_net
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mailwebsite_backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: mysql://${DB_USER:-app_user}:${DB_PASSWORD:-app_password}@db:3306/${DB_NAME:-app_db}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - mailwebsite_net
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mailwebsite_frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    networks:
+      - mailwebsite_net
+volumes:
+  db_data:
+networks:
+  mailwebsite_net:
+    driver: bridge

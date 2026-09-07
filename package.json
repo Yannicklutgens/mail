@@ -10,8 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@jannes64/ui": "file:/home/Jannes/Documents/packages/Jannes64/ui",
-    "express": "^5.2.1",
+    "@jannes64/ui": "git+ssh://git@github.com/Yannicklutgens/ui.git#main",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^6.30.6"
