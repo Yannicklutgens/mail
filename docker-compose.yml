@@ -34,7 +34,7 @@ services:
       DB_USER: ${DB_USER:-app_user}
       DB_PASSWORD: ${DB_PASSWORD:-app_password}
       DB_DATABASE: ${DB_DB:-app_db}
-      ADMIN_PASSWORD: ${DB_DB:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
     ports:
       - "3000:3000"
     depends_on:
