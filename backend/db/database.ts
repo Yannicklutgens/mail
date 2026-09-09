@@ -1,6 +1,8 @@
 import { createPool, Pool, PoolConnection } from "mariadb";
 import { readFileSync } from "fs";
 import * as path from "path";
+import {randomUUID} from "node:crypto";
+import {hash} from "bcrypt";
 
 const pool: Pool = createPool({
     host: process.env.DB_HOST || "localhost",
@@ -59,5 +61,13 @@ async function runSetupIfNeeded(): Promise<void> {
     console.log("Applying DB setup...");
     await connection.query(sql);
     await connection.query("INSERT INTO _setup_log (script_name) VALUES (?)", ["init"]);
+    await connection.query("INSERT INTO user (id,username,password_hash,role) VALUES (:id, :username, :password_hash, :role)",
+        {
+            "id": randomUUID(),
+            "username": "admin",
+            "password_hash": await hash(process.env.ADMIN_PASSWORD || "admin", 12),
+            "role": "admin",
+        }
+    );
     console.log("DB setup complete");
 }

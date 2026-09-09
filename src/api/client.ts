@@ -1,10 +1,8 @@
-import type {Response} from "express";
-
 async function request(
-method: string,
-path: string,
-body?: unknown,
-): Response {
+    method: string,
+    path: string,
+    body?: unknown
+): Promise<Response> {
   return await fetch(`/api${path}`, {
     method,
     credentials: "include",
