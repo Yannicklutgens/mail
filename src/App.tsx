@@ -6,13 +6,16 @@ import SettingsPage from "./pages/SettingsPage";
 import LoginPage from "./pages/LoginPage.tsx";
 
 import '@jannes64/ui/dist/styles/index.css'
+import RequireAuth from "./components/RequireAuth";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={
-        <Layout />
+        <RequireAuth>
+          <Layout />
+        </RequireAuth>
       }>
         <Route path="/" element={<InboxPage />} />
         <Route path="/sent" element={<SentPage />} />
