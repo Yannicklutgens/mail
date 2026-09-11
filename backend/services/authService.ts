@@ -1,9 +1,9 @@
 import * as database from "../db/database";
 import {User} from "../models/user.model"
 import {compare, hash} from "bcrypt";
-import {randomUUID} from "node:crypto";
+import {randomUUID, UUID} from "node:crypto";
 
-async function getUserFromID(userID: number): Promise<User | null> {
+async function getUserFromID(userID: UUID): Promise<User | null> {
     const connection = database.getConnection();
     try {
         const rows = await connection.query("SELECT * FROM user WHERE id = ?", [userID]);

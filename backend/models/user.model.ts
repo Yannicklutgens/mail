@@ -1,5 +1,7 @@
+import {UUID} from "node:crypto";
+
 export interface User {
-  id: number;
+  id: UUID;
   username: string;
   password_hash: string;
   role: Role;

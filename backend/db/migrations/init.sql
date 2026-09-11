@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: db.jannes64.nl
--- Generation Time: Sep 08, 2026 at 10:51 AM
+-- Generation Time: Sep 11, 2026 at 12:39 PM
 -- Server version: 10.11.18-MariaDB-0+deb12u1
 -- PHP Version: 8.3.24
 
@@ -28,12 +28,27 @@ SET time_zone = "+00:00";
 --
 
 CREATE TABLE `mailbox` (
-  `id` uuid NOT NULL,
-  `user_id` uuid NOT NULL,
-  `email` varchar(255) NOT NULL,
-  `password_cipher` varchar(255) NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+    `id` uuid NOT NULL,
+    `user_id` uuid NOT NULL,
+    `email` varchar(255) NOT NULL,
+    `password_cipher` varchar(255) NOT NULL,
+    `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+    `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `refresh_token`
+--
+
+CREATE TABLE `refresh_token` (
+    `id` uuid NOT NULL,
+    `user_id` uuid NOT NULL,
+    `token_hash` varchar(64) NOT NULL,
+    `expires_at` timestamp NOT NULL,
+    `revoked_at` timestamp NULL DEFAULT NULL,
+    `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -43,12 +58,12 @@ CREATE TABLE `mailbox` (
 --
 
 CREATE TABLE `user` (
-  `id` uuid NOT NULL,
-  `username` varchar(16) NOT NULL,
-  `password_hash` varchar(255) NOT NULL,
-  `role` enum('user','admin') NOT NULL DEFAULT 'user',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+    `id` uuid NOT NULL,
+    `username` varchar(16) NOT NULL,
+    `password_hash` varchar(255) NOT NULL,
+    `role` enum('user','admin') NOT NULL DEFAULT 'user',
+    `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+    `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -59,14 +74,21 @@ CREATE TABLE `user` (
 -- Indexes for table `mailbox`
 --
 ALTER TABLE `mailbox`
-  ADD PRIMARY KEY (`id`),
+    ADD PRIMARY KEY (`id`),
+  ADD KEY `user_id` (`user_id`);
+
+--
+-- Indexes for table `refresh_token`
+--
+ALTER TABLE `refresh_token`
+    ADD PRIMARY KEY (`id`),
   ADD KEY `user_id` (`user_id`);
 
 --
 -- Indexes for table `user`
 --
 ALTER TABLE `user`
-  ADD PRIMARY KEY (`id`),
+    ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `username` (`username`);
 
 --
@@ -77,7 +99,13 @@ ALTER TABLE `user`
 -- Constraints for table `mailbox`
 --
 ALTER TABLE `mailbox`
-  ADD CONSTRAINT `mailbox_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+    ADD CONSTRAINT `mailbox_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `user`
+--
+ALTER TABLE `user`
+    ADD CONSTRAINT `user_ibfk_1` FOREIGN KEY (`id`) REFERENCES `refresh_token` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
