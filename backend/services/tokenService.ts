@@ -23,13 +23,30 @@ export function generateRefreshToken(user: User): string {
   return token
 }
 
-export function verifyRefreshToken(token: string): User | null {
+export async function verifyRefreshToken(token: string, userid: UUID) {
+  const connection = getConnection();
+
+  try {
+    const rows = await connection.query({
+      sql: "SELECT refresh_token.*, user.* FROM refresh_token INNER JOIN user ON user.id = refresh_token.user_id WHERE user.id = :userid",
+      nestTables: true
+    }, {
+      userid
+    })
+    if(rows.length > 0) {
+      console.log(rows[0])
+      return rows[0]
+    } else {
+      console.log("no user with that id")
+    }
+  } catch (error) {
+    console.log(error)
+  }
   return null;
 }
 
 export function generateAccessToken(user: User): string {
   return sign({
-    userid: user.id,
-    role: user.role
+    userid: user.id
   }, process.env.JWT_SECRET || 'secret', { expiresIn: '15m' });
 }

@@ -23,16 +23,19 @@ async function getUserFromUsername(username: string): Promise<User | null> {
     }
 }
 
-async function login(username: string, password: string): Promise<boolean> {
+async function login(username: string, password: string): Promise<User | null> {
     if (!username || !password) {
-        return false;
+        return null;
     }
     const user = await getUserFromUsername(username);
     if (!user) {
-        return false;
+        return null;
+    }
+    if(await compare(password, user.password_hash)) {
+        return user;
     }
 
-    return await compare(password, user.password_hash);
+    return null;
 }
 
 async function createUser(username: string, password: string): Promise<boolean> {

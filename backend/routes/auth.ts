@@ -1,10 +1,15 @@
 import { Router, Request, Response } from "express";
 import { authService } from "../services/authService";
+import {generateAccessToken, generateRefreshToken, verifyRefreshToken} from "../services/tokenService";
 
 export const AuthRouter = Router();
 
-AuthRouter.get("/me", (req: Request, res: Response) => {
-    res.json({ success: true });
+AuthRouter.post("/me", async (req: Request, res: Response) => {
+    const { refresh_token, access_token, userid } = req.body;
+    if(refresh_token !== null) {
+        return res.json(await verifyRefreshToken(refresh_token, userid))
+    }
+    return res.json({ success: true });
 });
 
 AuthRouter.post("/login", async (req: Request, res: Response) => {
@@ -17,9 +22,14 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
     }
 
     try {
-        if (await authService.login(username, password)) {
+        const user = await authService.login(username,password);
+        if (user !== null) {
             //TODO: REFRESH/ACCESS TOKEN
-            return res.status(200).json({ message: "success" });
+            // Refresh token generation
+            const refresh_token = generateRefreshToken(user)
+            const access_token = generateAccessToken(user);
+
+            return res.status(200).json({ message: "success", refresh_token, access_token });
         } else {
             return res.status(401).json({ message: "Username or password incorrect" });
         }
