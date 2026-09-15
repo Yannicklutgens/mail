@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import {NavLink, Outlet, useNavigate} from "react-router-dom";
 import {
   AppShell,
   Sidebar,
@@ -9,8 +9,9 @@ import {
   Content,
   Page,
   MobileTopbar,
-  MenuButton,
+  MenuButton, SidebarUser,
 } from "@jannes64/ui";
+import {logout, useAuth} from "../services/authService.ts";
 
 const NAV_ITEMS = [
   { to: "/", label: "Inbox", end: true },
@@ -20,6 +21,13 @@ const NAV_ITEMS = [
 
 export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user } = useAuth()
+  const navigate = useNavigate();
+
+  async function handleLogout() {
+    await logout()
+    navigate("/login")
+  }
 
   return (
     <AppShell>
@@ -45,6 +53,10 @@ export default function Layout() {
             </NavLink>
           ))}
         </SidebarNav>
+        <SidebarUser>
+          <span>{user?.username}</span>
+          <button onClick={() => handleLogout()}>Log out</button>
+        </SidebarUser>
       </Sidebar>
       <Content>
         <Page>

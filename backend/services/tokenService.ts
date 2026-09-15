@@ -43,7 +43,7 @@ export async function verifyRefreshToken(token: string): Promise<{user: UserReco
         // Refresh token is not expired
 
         // Rotate refresh token
-        const token_new = generateRefreshToken(user)
+        const token_new = randomBytes(32).toString('hex')
         await connection.query("UPDATE refresh_token SET token_hash = :token_hash, expires_at = :expires_at WHERE id = :token_id", {
           "token_hash": hashToken(token_new),
           "expires_at": new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
@@ -65,6 +65,22 @@ export async function verifyRefreshToken(token: string): Promise<{user: UserReco
     console.log(error)
   }
   return null;
+}
+
+export async function invalidateRefreshToken(token: string) {
+  try {
+
+    const connection = getConnection();
+
+    await connection.query("UPDATE refresh_token SET revoked_at = :now WHERE token_hash = :token_hash", {
+      "now": new Date(),
+      "token_hash": hashToken(token)
+    })
+    return true;
+  } catch (error) {
+    console.log(error)
+    return false
+  }
 }
 
 export function generateAccessToken(user: User): string {

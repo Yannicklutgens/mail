@@ -1,6 +1,7 @@
 import {AuthCard, AuthShell, Brand, Button} from "@jannes64/ui";
 import {type FormEvent, useState} from "react";
 import {login} from "../services/authService"
+import {useNavigate} from "react-router-dom";
 
 export default function LoginPage() {
 
@@ -8,6 +9,7 @@ export default function LoginPage() {
     const [password, setPassword] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const navigate = useNavigate();
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault()
@@ -15,7 +17,7 @@ export default function LoginPage() {
         setError(null);
         try {
             await login(username, password);
-
+            navigate("/")
         } catch (e) {
             setError((e as Error).message);
         } finally {

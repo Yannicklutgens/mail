@@ -1,7 +1,13 @@
 import { Router, Request, Response } from "express";
 import { authService } from "../services/authService";
-import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from "../services/tokenService";
+import {
+    generateAccessToken,
+    generateRefreshToken,
+    invalidateRefreshToken,
+    verifyRefreshToken
+} from "../services/tokenService";
 import { User } from "../models/user.model";
+import {getConnection} from "../db/database";
 
 export const AuthRouter = Router();
 
@@ -15,7 +21,7 @@ AuthRouter.post("/me", async (req: Request, res: Response) => {
                 username: verified_row.user.username,
                 role: verified_row.user.role
             }
-            return res.status(200).json({user, refresh_token: verified_row.token_new, access_token: generateAccessToken(verified_row.user)})
+            return res.status(200).json({user, refresh_token: verified_row.token_new, access_token: verified_row.token_new})
         } else {
             return res.status(401).json({message: "Refresh token is invalid"})
         }
@@ -54,6 +60,18 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
         return res.status(500).json({ message: "Internal server error" });
     }
 });
+
+AuthRouter.post("/logout", async (req: Request, res: Response) => {
+    const { refresh_token } = req.body;
+    if(refresh_token === null) {
+        return res.status(500)
+    }
+    if(await invalidateRefreshToken(refresh_token)) {
+        return res.status(200).json({message: "success"})
+    } else {
+        return res.status(500).json({message: "Internal server error"})
+    }
+})
 
 AuthRouter.post("/register", async (req: Request, res: Response) => {
     const { username, password } = req.body;

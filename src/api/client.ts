@@ -1,12 +1,25 @@
+import { getAccessToken } from "../services/authService.ts";
+
 async function request(
     method: string,
     path: string,
     body?: unknown
 ): Promise<Response> {
+
+  let headers: any = {}
+
+  if(body !== undefined) {
+    headers["Content-Type"] = "application/json"
+  }
+  const token = getAccessToken();
+  if(token !== null) {
+    headers["Authorization"] = `Bearer ${token}`
+  }
+
   return await fetch(`/api${path}`, {
     method,
     credentials: "include",
-    headers: body !== undefined ? { "Content-Type": "application/json" } : {},
+    headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 }
