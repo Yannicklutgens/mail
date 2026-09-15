@@ -2,12 +2,19 @@ import express from "express";
 import cors from "cors";
 import * as database from "./db/database";
 import { AuthRouter } from "./routes/auth";
+import cookieParser from "cookie-parser";
 
 const app = express();
 
-app.use(cors())
+
+app.use(cors({
+  origin: "http://localhost:8080",
+  credentials: true
+}))
 
 app.use(express.json());
+app.use(cookieParser())
+
 app.use("/auth", AuthRouter);
 
 app.listen(3000, "0.0.0.0", async () => {

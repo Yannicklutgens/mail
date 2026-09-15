@@ -31,7 +31,6 @@ export async function login(username: string, password: string) {
     console.log(loginResponse)
     setState({ user: loginResponse.user, status: "authenticated"})
     access_token = loginResponse.access_token
-    localStorage.setItem("refresh_token", loginResponse.refresh_token)
 
     // const test = await api.post("/auth/me", {refresh_token: loginResponse.refresh_token})
     // console.log(await test.json())
@@ -44,32 +43,23 @@ export async function login(username: string, password: string) {
 
 export async function logout() {
   try {
-    const refresh_token = localStorage.getItem("refresh_token");
-    await api.post("/auth/logout", {refresh_token});
+    await api.post("/auth/logout");
   } catch {
 
   } finally {
-    localStorage.removeItem("refresh_token")
     access_token = null;
     setState({user: null, status: "unauthenticated"})
   }
 }
 export async function bootstrap(): Promise<void> {
-  const refresh_token = localStorage.getItem("refresh_token");
-  if (refresh_token === null) {
-    setState({ user: null, status: "unauthenticated" }); // ← now notifies listeners
-    return;
-  }
-  const res = await api.post("/auth/me", {refresh_token});
+  const res = await api.post("/auth/me");
   if (res.ok) {
     const data: LoginSuccess = await res.json();
     setState({ user: data.user, status: "authenticated" });
     access_token = data.access_token;
-    localStorage.setItem("refresh_token", data.refresh_token)
   } else {
     setState({ user: null, status: "unauthenticated" });
     access_token = null;
-    localStorage.removeItem("refresh_token")
   }
 }
 

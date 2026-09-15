@@ -7,12 +7,11 @@ import {
     verifyRefreshToken
 } from "../services/tokenService";
 import { User } from "../models/user.model";
-import {getConnection} from "../db/database";
 
 export const AuthRouter = Router();
 
 AuthRouter.post("/me", async (req: Request, res: Response) => {
-    const { refresh_token } = req.body;
+    const { refresh_token } = req.cookies;
     if(refresh_token !== null) {
         const verified_row = await verifyRefreshToken(refresh_token)
         if(verified_row !== null) {
@@ -21,7 +20,14 @@ AuthRouter.post("/me", async (req: Request, res: Response) => {
                 username: verified_row.user.username,
                 role: verified_row.user.role
             }
-            return res.status(200).json({user, refresh_token: verified_row.token_new, access_token: verified_row.token_new})
+            res.cookie("refresh_token", verified_row.token_new, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax",
+                path: "/",
+                maxAge: 30 * 24 * 60 * 60 * 1000,
+            })
+            return res.status(200).json({user, access_token: verified_row.token_new})
         } else {
             return res.status(401).json({message: "Refresh token is invalid"})
         }
@@ -51,7 +57,15 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
                 role: dbUser.role
             }
 
-            return res.status(200).json({ user, refresh_token, access_token });
+            res.cookie("refresh_token", refresh_token, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax",
+                path: "/",
+                maxAge: 30 * 24 * 60 * 60 * 1000,
+            })
+
+            return res.status(200).json({ user, access_token });
         } else {
             return res.status(401).json({ message: "Username or password incorrect" });
         }
@@ -62,13 +76,25 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
 });
 
 AuthRouter.post("/logout", async (req: Request, res: Response) => {
-    const { refresh_token } = req.body;
+    const { refresh_token } = req.cookies;
     if(refresh_token === null) {
         return res.status(500)
     }
     if(await invalidateRefreshToken(refresh_token)) {
+        res.clearCookie("refresh_token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+        });
         return res.status(200).json({message: "success"})
     } else {
+        res.clearCookie("refresh_token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+        });
         return res.status(500).json({message: "Internal server error"})
     }
 })
