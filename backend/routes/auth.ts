@@ -1,15 +1,27 @@
 import { Router, Request, Response } from "express";
 import { authService } from "../services/authService";
-import {generateAccessToken, generateRefreshToken, verifyRefreshToken} from "../services/tokenService";
+import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from "../services/tokenService";
+import { User } from "../models/user.model";
 
 export const AuthRouter = Router();
 
 AuthRouter.post("/me", async (req: Request, res: Response) => {
-    const { refresh_token, access_token, userid } = req.body;
+    const { refresh_token } = req.body;
     if(refresh_token !== null) {
-        return res.json(await verifyRefreshToken(refresh_token, userid))
+        const verified_row = await verifyRefreshToken(refresh_token)
+        if(verified_row !== null) {
+            const user: User = {
+                id: verified_row.user.id,
+                username: verified_row.user.username,
+                role: verified_row.user.role
+            }
+            return res.status(200).json({user, refresh_token: verified_row.token_new, access_token: generateAccessToken(verified_row.user)})
+        } else {
+            return res.status(401).json({message: "Refresh token is invalid"})
+        }
+
     }
-    return res.json({ success: true });
+    return res.status(500).json({ message: "Internal server error" });
 });
 
 AuthRouter.post("/login", async (req: Request, res: Response) => {
@@ -22,14 +34,18 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
     }
 
     try {
-        const user = await authService.login(username,password);
-        if (user !== null) {
-            //TODO: REFRESH/ACCESS TOKEN
-            // Refresh token generation
-            const refresh_token = generateRefreshToken(user)
-            const access_token = generateAccessToken(user);
+        const dbUser = await authService.login(username,password);
+        if (dbUser !== null) {
+            const refresh_token = generateRefreshToken(dbUser)
+            const access_token = generateAccessToken(dbUser);
 
-            return res.status(200).json({ message: "success", refresh_token, access_token });
+            const user: User = {
+                id: dbUser.id,
+                username: dbUser.username,
+                role: dbUser.role
+            }
+
+            return res.status(200).json({ user, refresh_token, access_token });
         } else {
             return res.status(401).json({ message: "Username or password incorrect" });
         }

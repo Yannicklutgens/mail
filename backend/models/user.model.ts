@@ -1,6 +1,6 @@
 import {UUID} from "node:crypto";
 
-export interface User {
+export interface UserRecord {
   id: UUID;
   username: string;
   password_hash: string;
@@ -9,7 +9,13 @@ export interface User {
   updated_at: Date;
 }
 
+export interface User {
+  id: UUID;
+  username: string;
+  role: Role;
+}
+
 export enum Role {
-  USER,
-  ADMIN
+  USER = 'USER',
+  ADMIN = 'ADMIN'
 }

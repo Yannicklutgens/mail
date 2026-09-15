@@ -1,5 +1,5 @@
 import * as database from "../db/database";
-import {User} from "../models/user.model"
+import {UserRecord, User} from "../models/user.model"
 import {compare, hash} from "bcrypt";
 import {randomUUID, UUID} from "node:crypto";
 
@@ -13,7 +13,7 @@ async function getUserFromID(userID: UUID): Promise<User | null> {
     }
 }
 
-async function getUserFromUsername(username: string): Promise<User | null> {
+async function getUserFromUsername(username: string): Promise<UserRecord | null> {
     const connection = database.getConnection();
     try {
         const rows = await connection.query("SELECT * FROM user WHERE username = ?", [username]);
@@ -23,7 +23,7 @@ async function getUserFromUsername(username: string): Promise<User | null> {
     }
 }
 
-async function login(username: string, password: string): Promise<User | null> {
+async function login(username: string, password: string): Promise<UserRecord | null> {
     if (!username || !password) {
         return null;
     }
