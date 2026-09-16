@@ -1,27 +1,47 @@
 import {Navigate, Route, Routes} from "react-router-dom";
-import Layout from "./components/Layout";
+
+// Layouts
+import UserLayout from "./components/UserLayout";
+import AdminLayout from "./components/AdminLayout";
+
+// User pages
 import InboxPage from "./pages/InboxPage";
 import SentPage from "./pages/SentPage";
 import SettingsPage from "./pages/SettingsPage";
 import LoginPage from "./pages/LoginPage.tsx";
 
+// Admin pages
+import DashboardPage from "./pages/admin/DashboardPage.tsx";
+import UsersPage from "./pages/admin/UsersPage.tsx";
+import MailboxesPage from "./pages/admin/MailboxesPage.tsx";
+
 import '@jannes64/ui/dist/styles/index.css'
 import RequireAuth from "./components/RequireAuth";
+import RequireRole from "./components/RequireRole.tsx";
+import {Role} from "./models/user.model.ts";
 
 export default function App() {
+
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route element={
-        <RequireAuth>
-          <Layout />
-        </RequireAuth>
-      }>
-        <Route path="/" element={<InboxPage />} />
-        <Route path="/sent" element={<SentPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<RequireRole role={Role.USER} />}>
+          <Route element={<UserLayout />}>
+            <Route path="/" element={<InboxPage />} />
+            <Route path="/sent" element={<SentPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
+        </Route>
+        <Route element={<RequireRole role={Role.ADMIN} />}>
+          <Route element={<AdminLayout />}>
+            <Route path="/admin" element={<DashboardPage />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/mailboxes" element={<MailboxesPage />} />
+          </Route>
+        </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
 }

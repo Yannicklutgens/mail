@@ -1,6 +1,6 @@
 import {AuthCard, AuthShell, Brand, Button} from "@jannes64/ui";
-import {type FormEvent, useState} from "react";
-import {login} from "../services/authService"
+import {type FormEvent, useEffect, useState} from "react";
+import {bootstrap, getRoleHome, login, useAuth} from "../services/authService"
 import {useNavigate} from "react-router-dom";
 
 export default function LoginPage() {
@@ -10,6 +10,21 @@ export default function LoginPage() {
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const navigate = useNavigate();
+
+    const { user, status } = useAuth()
+
+    useEffect(() => {
+        if (status === "loading") {
+            console.log("bootstrapping")
+            bootstrap();
+        } else if (status === "authenticated" && user) {
+            console.log(user)
+            navigate(getRoleHome(user.role), { replace: true });
+        }
+    }, [status, user, navigate]);
+
+    if (status === "loading") return <div className="loading-shell">Loading...</div>;
+
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault()

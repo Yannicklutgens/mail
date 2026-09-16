@@ -19,7 +19,7 @@ const NAV_ITEMS = [
   { to: "/settings", label: "Settings" },
 ];
 
-export default function Layout() {
+export default function UserLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { user } = useAuth()
   const navigate = useNavigate();

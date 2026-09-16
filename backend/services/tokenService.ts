@@ -85,7 +85,8 @@ export async function invalidateRefreshToken(token: string) {
 
 export function generateAccessToken(user: User): string {
   return sign({
-    userid: user.id
+    userid: user.id,
+    role: user.role
   }, process.env.JWT_SECRET || 'secret', { expiresIn: '15m' });
 }
 function hashToken(token: string): string {

@@ -2,6 +2,7 @@ import {api} from "../api/client.ts";
 import type {LoginError, LoginSuccess} from "../models/response/login.model.ts";
 import {useSyncExternalStore} from "react";
 import type {State} from "../models/state.model.ts";
+import {Role} from "../models/user.model.ts";
 
 let state: State = {
   user: null,
@@ -65,6 +66,15 @@ export async function bootstrap(): Promise<void> {
 
 export function getAccessToken(): string | null {
   return access_token;
+}
+
+const roleHomes: Record<Role, string> = {
+  [Role.ADMIN]: "/admin",
+  [Role.USER]: "/"
+}
+
+export function getRoleHome(role: Role): string {
+  return roleHomes[role] ?? "/login"
 }
 
 function subscribe(listener: () => void) {
