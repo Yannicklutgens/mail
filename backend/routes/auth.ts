@@ -29,6 +29,12 @@ AuthRouter.post("/me", async (req: Request, res: Response) => {
             })
             return res.status(200).json({user, access_token: verified_row.token_new})
         } else {
+            res.clearCookie("refresh_token", {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax",
+                path: "/",
+            });
             return res.status(401).json({message: "Refresh token is invalid"})
         }
 
