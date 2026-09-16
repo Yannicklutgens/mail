@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@jannes64/ui": "git+ssh://git@github.com/Yannicklutgens/ui.git#main",
+    "nodemailer": "^10.0.10",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^6.30.6"
