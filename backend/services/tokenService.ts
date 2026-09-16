@@ -1,8 +1,10 @@
-import { sign } from "jsonwebtoken";
+import { sign, verify } from "jsonwebtoken";
 import {UserRecord, User} from "../models/user.model";
 import { getConnection } from "../db/database";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import {RefreshToken} from "../models/refresh-token.model";
+import { authService } from "./authService";
+import { env } from "../config/env";
 
 export function generateRefreshToken(user: User): string {
   const token = randomBytes(32).toString('hex')
@@ -26,9 +28,9 @@ export function generateRefreshToken(user: User): string {
 export async function verifyRefreshToken(token: string): Promise<{user: UserRecord, token_new: string} | null> {
   const connection = getConnection();
 
-  const token_hash = hashToken(token);
-
   try {
+    const token_hash = hashToken(token);
+
     const rows: {refresh_token: RefreshToken, user: UserRecord}[] = await connection.query({
       sql: "SELECT refresh_token.*, user.* FROM refresh_token INNER JOIN user ON user.id = refresh_token.user_id WHERE refresh_token.token_hash = :token_hash",
       nestTables: true
@@ -87,8 +89,30 @@ export function generateAccessToken(user: User): string {
   return sign({
     userid: user.id,
     role: user.role
-  }, process.env.JWT_SECRET || 'secret', { expiresIn: '15m' });
+  }, env.jwtSecret, { expiresIn: '15m' });
 }
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+export async function verifyAccessToken(token: string): Promise<User | null> {
+  try {
+    const payload = verify(token, env.jwtSecret)
+    if (typeof payload === "string" || !payload.userid) {
+      return null
+    }
+
+    const dbUser = await authService.getUserFromID(payload.userid)
+    if (!dbUser) {
+      return null
+    }
+
+    return {
+      id: dbUser.id,
+      username: dbUser.username,
+      role: dbUser.role
+    }
+  } catch (error) {
+    return null
+  }
 }

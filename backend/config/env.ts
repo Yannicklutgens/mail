@@ -1,0 +1,25 @@
+const nodeEnv = process.env.NODE_ENV || "development";
+const isProduction = nodeEnv === "production";
+
+function required(name: string, devFallback?: string): string {
+  const value = process.env[name];
+  if (value) return value;
+  if (!isProduction && devFallback !== undefined) return devFallback;
+  throw new Error(`Missing required environment variable: ${name}`);
+}
+
+export const env = {
+  nodeEnv,
+  isProduction,
+
+  db: {
+    host: process.env.DB_HOST || "localhost",
+    port: Number(process.env.DB_PORT) || 3306,
+    user: process.env.DB_USER || "app_user",
+    password: process.env.DB_PASSWORD || "app_password",
+    database: process.env.DB_DATABASE || "app_db",
+  },
+
+  adminPassword: process.env.ADMIN_PASSWORD || "admin",
+  jwtSecret: required("JWT_SECRET", "secret"),
+} as const;

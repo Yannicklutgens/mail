@@ -3,13 +3,14 @@ import { readFileSync } from "fs";
 import * as path from "path";
 import {randomUUID} from "node:crypto";
 import {hash} from "bcrypt";
+import { env } from "../config/env";
 
 const pool: Pool = createPool({
-    host: process.env.DB_HOST || "localhost",
-    port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306,
-    user: process.env.DB_USER || "app_user",
-    password: process.env.DB_PASSWORD || "app_password",
-    database: process.env.DB_DB || "app_db",
+    host: env.db.host,
+    port: env.db.port,
+    user: env.db.user,
+    password: env.db.password,
+    database: env.db.database,
     connectionLimit: 5,
     namedPlaceholders: true,
     multipleStatements: true
@@ -65,7 +66,7 @@ async function runSetupIfNeeded(): Promise<void> {
         {
             "id": randomUUID(),
             "username": "admin",
-            "password_hash": await hash(process.env.ADMIN_PASSWORD || "admin", 12),
+            "password_hash": await hash(env.adminPassword, 12),
             "role": "admin",
         }
     );

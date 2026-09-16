@@ -64,6 +64,7 @@ async function createUser(username: string, password: string): Promise<boolean> 
 }
 
 export const authService = {
+    getUserFromID,
     login,
     createUser
 };
