@@ -52,16 +52,27 @@ export async function logout() {
     setState({user: null, status: "unauthenticated"})
   }
 }
-export async function bootstrap(): Promise<void> {
-  const res = await api.post("/auth/me");
-  if (res.ok) {
-    const data: LoginSuccess = await res.json();
-    setState({ user: data.user, status: "authenticated" });
-    access_token = data.access_token;
-  } else {
-    setState({ user: null, status: "unauthenticated" });
-    access_token = null;
+// Shared in-flight request: parallel callers (e.g. StrictMode double effects) must not
+// send the same refresh token twice, since the first request rotates it
+let bootstrapPromise: Promise<void> | null = null;
+
+export function bootstrap(): Promise<void> {
+  if (!bootstrapPromise) {
+    bootstrapPromise = (async () => {
+      const res = await api.post("/auth/me");
+      if (res.ok) {
+        const data: LoginSuccess = await res.json();
+        access_token = data.access_token;
+        setState({ user: data.user, status: "authenticated" });
+      } else {
+        access_token = null;
+        setState({ user: null, status: "unauthenticated" });
+      }
+    })().finally(() => {
+      bootstrapPromise = null;
+    });
   }
+  return bootstrapPromise;
 }
 
 export function getAccessToken(): string | null {
