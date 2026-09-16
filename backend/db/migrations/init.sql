@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: db.jannes64.nl
--- Generation Time: Sep 11, 2026 at 12:39 PM
+-- Generation Time: Sep 16, 2026 at 02:08 PM
 -- Server version: 10.11.18-MariaDB-0+deb12u1
 -- PHP Version: 8.3.24
 
@@ -28,12 +28,12 @@ SET time_zone = "+00:00";
 --
 
 CREATE TABLE `mailbox` (
-    `id` uuid NOT NULL,
-    `user_id` uuid NOT NULL,
-    `email` varchar(255) NOT NULL,
-    `password_cipher` varchar(255) NOT NULL,
-    `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-    `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+                           `id` uuid NOT NULL,
+                           `user_id` uuid NOT NULL,
+                           `email` varchar(255) NOT NULL,
+                           `password_cipher` varchar(255) NOT NULL,
+                           `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+                           `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -43,12 +43,28 @@ CREATE TABLE `mailbox` (
 --
 
 CREATE TABLE `refresh_token` (
-    `id` uuid NOT NULL,
-    `user_id` uuid NOT NULL,
-    `token_hash` varchar(64) NOT NULL,
-    `expires_at` timestamp NOT NULL,
-    `revoked_at` timestamp NULL DEFAULT NULL,
-    `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+                                 `id` uuid NOT NULL,
+                                 `user_id` uuid NOT NULL,
+                                 `token_hash` varchar(64) NOT NULL,
+                                 `expires_at` timestamp NOT NULL,
+                                 `revoked_at` timestamp NULL DEFAULT NULL,
+                                 `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `registration`
+--
+
+CREATE TABLE `registration` (
+                                `id` uuid NOT NULL,
+                                `username` varchar(16) NOT NULL,
+                                `role` enum('user','admin') NOT NULL DEFAULT 'user',
+                                `email` varchar(255) NOT NULL,
+                                `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+                                `expires_at` timestamp NOT NULL,
+                                `used_at` timestamp NULL DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -58,12 +74,12 @@ CREATE TABLE `refresh_token` (
 --
 
 CREATE TABLE `user` (
-    `id` uuid NOT NULL,
-    `username` varchar(16) NOT NULL,
-    `password_hash` varchar(255) NOT NULL,
-    `role` enum('user','admin') NOT NULL DEFAULT 'user',
-    `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-    `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+                        `id` uuid NOT NULL,
+                        `username` varchar(16) NOT NULL,
+                        `password_hash` varchar(255) NOT NULL,
+                        `role` enum('user','admin') NOT NULL DEFAULT 'user',
+                        `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+                        `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -83,6 +99,12 @@ ALTER TABLE `mailbox`
 ALTER TABLE `refresh_token`
     ADD PRIMARY KEY (`id`),
   ADD KEY `user_id` (`user_id`);
+
+--
+-- Indexes for table `registration`
+--
+ALTER TABLE `registration`
+    ADD PRIMARY KEY (`id`);
 
 --
 -- Indexes for table `user`

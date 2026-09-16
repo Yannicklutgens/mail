@@ -21,7 +21,7 @@ app.use("/admin", AdminRouter)
 
 app.listen(3000, "0.0.0.0", async () => {
   try {
-    await database.startUp().then(() => {
+    await database.runSetupIfNeeded().then(() => {
       console.log("Database connection started");
     });
   } catch (e) {

@@ -1,7 +1,9 @@
 import * as database from "../db/database";
-import {UserRecord, User} from "../models/user.model"
+import {UserRecord, User, Role} from "../models/user.model"
 import {compare, hash} from "bcrypt";
 import {randomUUID, UUID} from "node:crypto";
+import {getConnection} from "../db/database";
+import {Registration} from "../models/registration.model";
 
 async function getUserFromID(userID: UUID): Promise<User | null> {
     const connection = database.getConnection();
@@ -61,6 +63,29 @@ async function createUser(username: string, password: string): Promise<boolean> 
         console.log(error);
         return false
     }
+}
+
+export async function createRegistration(username: string, email: string, role: Role): Promise<Registration | null> {
+    const registration: Registration = {
+        id: randomUUID(),
+        username,
+        email,
+        role,
+        created_at: new Date(),
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        used_at: null
+    }
+    try {
+        const connection = getConnection()
+        await connection.query("INSERT INTO registration (id, username, email, role, created_at, expires_at, used_at) VALUES (:id, :username, :email, :role, :created_at, :expires_at, :used_at)", registration)
+
+        return registration;
+
+    } catch (error) {
+        console.log(error)
+    }
+
+    return null;
 }
 
 export const authService = {

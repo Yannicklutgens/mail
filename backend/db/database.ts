@@ -15,38 +15,23 @@ const pool: Pool = createPool({
     namedPlaceholders: true,
     multipleStatements: true
 });
-
-let connection: PoolConnection;
-
-export async function startUp(): Promise<void> {
-    try {
-        await pool.getConnection().then(async (conn) => {
-            connection = conn;
-            await runSetupIfNeeded()
-            return conn;
-        });
-    } catch (e) {
-        throw e;
-    }
-}
-
-export function getConnection(): PoolConnection {
-    return connection;
+export function getConnection(): Pool {
+    return pool;
 }
 
 export function close(): void {
-    connection.end();
+    pool.end();
 }
 
-async function runSetupIfNeeded(): Promise<void> {
-    await connection.query(`
+export async function runSetupIfNeeded(): Promise<void> {
+    await pool.query(`
     CREATE TABLE IF NOT EXISTS _setup_log (
       script_name VARCHAR(255) PRIMARY KEY,
       ran_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
 
-    const alreadyRan = await connection.query(
+    const alreadyRan = await pool.query(
     "SELECT 1 FROM _setup_log WHERE script_name = ?",
     ["init"]
     );
@@ -60,9 +45,9 @@ async function runSetupIfNeeded(): Promise<void> {
     const sql = readFileSync(sqlPath, "utf8");
 
     console.log("Applying DB setup...");
-    await connection.query(sql);
-    await connection.query("INSERT INTO _setup_log (script_name) VALUES (?)", ["init"]);
-    await connection.query("INSERT INTO user (id,username,password_hash,role) VALUES (:id, :username, :password_hash, :role)",
+    await pool.query(sql);
+    await pool.query("INSERT INTO _setup_log (script_name) VALUES (?)", ["init"]);
+    await pool.query("INSERT INTO user (id,username,password_hash,role) VALUES (:id, :username, :password_hash, :role)",
         {
             "id": randomUUID(),
             "username": "admin",

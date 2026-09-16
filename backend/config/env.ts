@@ -11,6 +11,7 @@ function required(name: string, devFallback?: string): string {
 export const env = {
   nodeEnv,
   isProduction,
+  appUrl: process.env.APPURL || "http://localhost:8080",
 
   db: {
     host: process.env.DB_HOST || "localhost",
@@ -22,4 +23,13 @@ export const env = {
 
   adminPassword: process.env.ADMIN_PASSWORD || "admin",
   jwtSecret: required("JWT_SECRET", "secret"),
+
+  mail: {
+    host: required("SMTP_HOST"),
+    port: Number(process.env.SMTP_PORT) || 587,
+    noreply: {
+      user: required("NOREPLY_USER"),
+      password: required("NOREPLY_PASSWORD"),
+    }
+  }
 } as const;

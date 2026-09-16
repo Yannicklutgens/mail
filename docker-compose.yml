@@ -35,6 +35,11 @@ services:
       DB_DATABASE: ${DB_DATABASE:-app_db}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      APPURL: ${APPURL:-http://localhost:8080}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST must be set in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      NOREPLY_USER: ${NOREPLY_USER:?NOREPLY_USER must be set in .env}
+      NOREPLY_PASSWORD: ${NOREPLY_PASSWORD:?NOREPLY_PASSWORD must be set in .env}
     depends_on:
       db:
         condition: service_healthy

@@ -1,0 +1,22 @@
+import {templates} from "./templates";
+import {env} from "../../config/env";
+import { createTransport } from "nodemailer"
+
+export type MailType = keyof typeof templates;
+export type MailData<T extends MailType> = Parameters<(typeof templates)[T]>[0];
+
+export async function sendSystemMail<T extends MailType>(to: string, type: T, data: MailData<T>) {
+  const { subject, text, html } = templates[type](data as any);
+
+  const transporter = createTransport({
+    host: env.mail.host,
+    port: env.mail.port,
+    secure: false,
+    auth: {
+      user: env.mail.noreply.user,
+      pass: env.mail.noreply.password,
+    },
+  });
+
+  await transporter.sendMail({ from: env.mail.noreply.user, to, subject, text, html });
+}
