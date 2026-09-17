@@ -12,4 +12,4 @@ export const Role = {
 
 export type Role = (typeof Role)[keyof typeof Role];
 
-type UUID = `${string}-${string}-${string}-${string}-${string}`;
+export type UUID = `${string}-${string}-${string}-${string}-${string}`;

@@ -19,12 +19,14 @@ import '@jannes64/ui/dist/styles/index.css'
 import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole.tsx";
 import {Role} from "./models/user.model.ts";
+import RegistrationPage from "./pages/RegistrationPage.tsx";
 
 export default function App() {
 
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register/:token" element={<RegistrationPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<RequireRole role={Role.USER} />}>
           <Route element={<UserLayout />}>

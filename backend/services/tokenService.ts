@@ -91,7 +91,7 @@ export function generateAccessToken(user: User): string {
     role: user.role
   }, env.jwtSecret, { expiresIn: '15m' });
 }
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 

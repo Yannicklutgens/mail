@@ -52,8 +52,34 @@ export async function logout() {
     setState({user: null, status: "unauthenticated"})
   }
 }
-// Shared in-flight request: parallel callers (e.g. StrictMode double effects) must not
-// send the same refresh token twice, since the first request rotates it
+
+export async function getRegistrationRequest(token: string): Promise<boolean> {
+  try {
+    const req = await api.get("/auth/registration/" + token);
+    return req.status === 200;
+  } catch (e) {
+    return false
+  }
+}
+
+export async function register(token: string, username: string, password: string) {
+  if(username.trim() == "" || password.trim() == "") {
+    throw new Error("Username or password cannot be empty")
+  }
+  const req = await api.post("/auth/registration/" + token, {
+    username, password
+  });
+
+  if(req.status === 200) {
+    return true;
+  } else if (req.status === 409) {
+    throw new Error("Username is already taken")
+  } else {
+    throw new Error("Something went wrong")
+  }
+
+}
+
 let bootstrapPromise: Promise<void> | null = null;
 
 export function bootstrap(): Promise<void> {

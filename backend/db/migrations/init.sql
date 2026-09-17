@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: db.jannes64.nl
--- Generation Time: Sep 16, 2026 at 02:08 PM
+-- Generation Time: Sep 17, 2026 at 08:58 AM
 -- Server version: 10.11.18-MariaDB-0+deb12u1
 -- PHP Version: 8.3.24
 
@@ -59,9 +59,9 @@ CREATE TABLE `refresh_token` (
 
 CREATE TABLE `registration` (
                                 `id` uuid NOT NULL,
-                                `username` varchar(16) NOT NULL,
                                 `role` enum('user','admin') NOT NULL DEFAULT 'user',
                                 `email` varchar(255) NOT NULL,
+                                `token_hash` varchar(255) NOT NULL,
                                 `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
                                 `expires_at` timestamp NOT NULL,
                                 `used_at` timestamp NULL DEFAULT NULL
