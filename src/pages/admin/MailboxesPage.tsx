@@ -1,6 +1,6 @@
 import { PageHeader } from "@jannes64/ui";
 
-export default function DashboardPage() {
+export default function MailboxesPage() {
   return (<div>
     <PageHeader
       title="Mailboxes"

@@ -13,6 +13,7 @@ export interface User {
   id: UUID;
   username: string;
   role: Role;
+  created_at: Date;
 }
 
 export enum Role {

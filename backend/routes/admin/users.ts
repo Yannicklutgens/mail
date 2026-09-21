@@ -2,6 +2,7 @@ import {Router, Request, Response} from "express";
 import {createRegistration} from "../../services/authService";
 import {sendSystemMail} from "../../services/mail/systemMailService";
 import {env} from "../../config/env";
+import {getUsers} from "../../services/userService";
 
 export const UsersHandler = Router()
 
@@ -23,5 +24,14 @@ UsersHandler.post("/", async (req: Request, res: Response) => {
     }
   } else {
     return res.status(500).json({message: "Internal server error"})
+  }
+})
+
+UsersHandler.get("/", async (req: Request, res: Response) => {
+  const users = await getUsers()
+  if(users === null) {
+    return res.status(500).json({message: "Internal server error"})
+  } else {
+    res.status(200).json({users})
   }
 })

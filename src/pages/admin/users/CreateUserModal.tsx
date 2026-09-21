@@ -1,30 +1,9 @@
-import {Button, Field, Modal, PageHeader, Select} from "@jannes64/ui";
 import {useState} from "react";
-import {api} from "../../api/client.ts";
-import {Role} from "../../models/user.model.ts";
+import {api} from "../../../api/client.ts";
+import {Button, Field, Modal, Select} from "@jannes64/ui";
+import {Role} from "../../../models/user.model.ts";
 
-export default function DashboardPage() {
-
-  const [showUserModal, setShowUserModal] = useState(false);
-
-  return (
-  <div>
-    <PageHeader
-      title="Users"
-      actions={
-        <Button variant="primary" onClick={() => setShowUserModal(true)}>
-          Create User
-        </Button>
-      }
-    />
-    {showUserModal && (
-      <CreateUserModal onClose={() => setShowUserModal(false)}/>
-    )}
-  </div>
-  )
-}
-
-function CreateUserModal({onClose}: {onClose: () => void}) {
+export default function CreateUserModal({onClose}: {onClose: () => void}) {
 
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
@@ -54,8 +33,8 @@ function CreateUserModal({onClose}: {onClose: () => void}) {
       <p>Registration request has been sent</p>
       <div className="page-actions">
         <Button
-          variant="primary"
-          onClick={onClose}
+        variant="primary"
+        onClick={onClose}
         >Close</Button>
       </div>
     </div>
@@ -63,9 +42,9 @@ function CreateUserModal({onClose}: {onClose: () => void}) {
     <div>
       <Field label="Email">
         <input
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          style={{ width: "100%" }}
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        style={{ width: "100%" }}
         />
       </Field>
       <Field label="Role">
@@ -88,7 +67,7 @@ function CreateUserModal({onClose}: {onClose: () => void}) {
         </Button>
       </div>
     </div>
-  )}
+    )}
   </Modal>
   )
 }
