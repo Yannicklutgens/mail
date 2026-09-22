@@ -5,6 +5,7 @@ export interface UserRecord {
   username: string;
   password_hash: string;
   role: Role;
+  email: string;
   created_at: Date;
   updated_at: Date;
 }

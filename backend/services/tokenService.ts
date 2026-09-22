@@ -3,7 +3,7 @@ import {UserRecord, User} from "../models/user.model";
 import { getConnection } from "../db/database";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import {RefreshToken} from "../models/refresh-token.model";
-import { authService } from "./authService";
+import {authService, getUserFromID} from "./authService";
 import { env } from "../config/env";
 
 export function generateRefreshToken(user: User): string {
@@ -102,7 +102,7 @@ export async function verifyAccessToken(token: string): Promise<User | null> {
       return null
     }
 
-    const dbUser = await authService.getUserFromID(payload.userid)
+    const dbUser = await getUserFromID(payload.userid)
     if (!dbUser) {
       return null
     }
@@ -110,7 +110,8 @@ export async function verifyAccessToken(token: string): Promise<User | null> {
     return {
       id: dbUser.id,
       username: dbUser.username,
-      role: dbUser.role
+      role: dbUser.role,
+      created_at: dbUser.created_at
     }
   } catch (error) {
     return null

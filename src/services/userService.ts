@@ -10,3 +10,13 @@ export async function getUsers() {
     return null
   }
 }
+
+export async function getUserFromID(id: string) {
+  const res = await api.get("/admin/users/" + id)
+  if(res.status === 200) {
+    const user:User = await res.json()
+    return user;
+  } else {
+    return null
+  }
+}

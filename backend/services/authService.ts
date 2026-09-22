@@ -6,7 +6,7 @@ import {getConnection} from "../db/database";
 import {Registration} from "../models/registration.model";
 import {hashToken} from "./tokenService";
 
-async function getUserFromID(userID: UUID): Promise<User | null> {
+export async function getUserFromID(userID: UUID): Promise<UserRecord | null> {
     const connection = database.getConnection();
     try {
         const rows = await connection.query("SELECT * FROM user WHERE id = ?", [userID]);
@@ -16,7 +16,7 @@ async function getUserFromID(userID: UUID): Promise<User | null> {
     }
 }
 
-async function getUserFromUsername(username: string): Promise<UserRecord | null> {
+export async function getUserFromUsername(username: string): Promise<UserRecord | null> {
     const connection = database.getConnection();
     try {
         const rows = await connection.query("SELECT * FROM user WHERE username = ?", [username]);
@@ -128,7 +128,6 @@ export async function invalidateRegistrationToken(token: string) {
 }
 
 export const authService = {
-    getUserFromID,
     login,
     createUser
 };

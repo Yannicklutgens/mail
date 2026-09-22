@@ -1,5 +1,11 @@
 import { Router, Request, Response } from "express";
-import {authService, createUser, getRegistration, invalidateRegistrationToken} from "../services/authService";
+import {
+    authService,
+    createUser,
+    getRegistration,
+    getUserFromUsername,
+    invalidateRegistrationToken
+} from "../services/authService";
 import {
     generateAccessToken,
     generateRefreshToken, hashToken,
@@ -23,7 +29,8 @@ AuthRouter.post("/me", async (req: Request, res: Response) => {
         const user: User = {
             id: verified_row.user.id,
             username: verified_row.user.username,
-            role: verified_row.user.role
+            role: verified_row.user.role,
+            created_at: verified_row.user.created_at
         }
         res.cookie("refresh_token", verified_row.token_new, {
             httpOnly: true,
@@ -62,7 +69,8 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
             const user: User = {
                 id: dbUser.id,
                 username: dbUser.username,
-                role: dbUser.role
+                role: dbUser.role,
+                created_at: dbUser.created_at
             }
 
             res.cookie("refresh_token", refresh_token, {
@@ -152,6 +160,11 @@ AuthRouter.post("/registration/:token", async (req: Request, res: Response) => {
         return res.status(500).json({message: "Internal server error"})
     } else {
         if(!registration) return res.status(404).json({message: "No registration request found"})
+
+        const user = await getUserFromUsername(username);
+        if (user) {
+            return res.status(500).json({message: "Username is already taken"});
+        }
 
         const invalidated = await invalidateRegistrationToken(token);
         if(invalidated) {
