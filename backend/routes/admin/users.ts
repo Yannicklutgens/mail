@@ -2,7 +2,7 @@ import {Router, Request, Response} from "express";
 import {createRegistration, getUserFromID, getUserFromUsername} from "../../services/authService";
 import {sendSystemMail} from "../../services/mail/systemMailService";
 import {env} from "../../config/env";
-import {getUsers, updateUser} from "../../services/userService";
+import {deleteUser, getUsers, updateUser} from "../../services/userService";
 import {Role, User} from "../../models/user.model";
 import {isUUID} from "../../utils/uuid";
 
@@ -103,4 +103,26 @@ UsersHandler.patch("/:id", async (req: Request, res: Response) => {
   }
 
   return res.status(200).json({user: updated})
+})
+
+UsersHandler.delete("/:id", async (req: Request, res: Response) => {
+  const { id } = req.params;
+  if(typeof id !== "string" || !isUUID(id)) {
+    return res.status(500).json({message: "Invalid user id"})
+  }
+
+  if(id === res.locals.user.id) {
+    return res.status(500).json({message: "You cannot delete your own user"})
+  }
+
+  const dbUser = await getUserFromID(id)
+  if(dbUser === null) {
+    return res.status(404).json({message: "User not found"})
+  }
+
+  if(!await deleteUser(id)) {
+    return res.status(500).json({message: "Internal server error"})
+  } else {
+    return res.status(200).send()
+  }
 })

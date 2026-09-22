@@ -36,3 +36,16 @@ export async function updateUser(user: User) {
     return false
   }
 }
+
+export async function deleteUser(id: string) {
+  try {
+    const connection = getConnection()
+    await connection.query("DELETE FROM user WHERE id = :id", {
+      id
+    })
+    return true
+  } catch (e) {
+    console.log(e)
+    return false
+  }
+}
