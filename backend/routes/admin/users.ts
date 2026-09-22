@@ -1,8 +1,9 @@
 import {Router, Request, Response} from "express";
-import {createRegistration, getUserFromID, getUserFromUsername} from "../../services/authService";
+import {getUserFromUsername} from "../../services/authService";
+import {createRegistration} from "../../services/registrationService";
 import {sendSystemMail} from "../../services/mail/systemMailService";
 import {env} from "../../config/env";
-import {deleteUser, getUsers, updateUser} from "../../services/userService";
+import {deleteUser, getUserFromID, getUsers, updateUser} from "../../services/userService";
 import {Role, User} from "../../models/user.model";
 import {isUUID} from "../../utils/uuid";
 

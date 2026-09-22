@@ -1,23 +1,18 @@
 import { Router, Request, Response } from "express";
-import {
-    authService,
-    createUser,
-    getRegistration,
-    getUserFromUsername,
-    invalidateRegistrationToken
-} from "../services/authService";
+import { login } from "../services/authService";
 import {
     generateAccessToken,
-    generateRefreshToken, hashToken,
+    generateRefreshToken,
     invalidateRefreshToken,
     verifyRefreshToken
 } from "../services/tokenService";
 import { User } from "../models/user.model";
 import { env } from "../config/env";
-import {getConnection} from "../db/database";
-import {Registration} from "../models/registration.model";
+import { RegistrationRouter } from "./registration";
 
 export const AuthRouter = Router();
+
+AuthRouter.use("/registration", RegistrationRouter);
 
 AuthRouter.post("/me", async (req: Request, res: Response) => {
     const { refresh_token } = req.cookies;
@@ -61,7 +56,7 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
     }
 
     try {
-        const dbUser = await authService.login(username,password);
+        const dbUser = await login(username,password);
         if (dbUser !== null) {
             const refresh_token = generateRefreshToken(dbUser)
             const access_token = generateAccessToken(dbUser);
@@ -124,56 +119,10 @@ AuthRouter.post("/logout", async (req: Request, res: Response) => {
 //         });
 //     }
 //
-//     if(await authService.createUser(username, password)) {
+//     if(await createUser(username, password)) {
 //         // TODO: RETURN ACCESS/REFRESH TOKEN
 //         res.status(200).json({
 //             "message": "success"
 //         })
 //     }
 // });
-
-AuthRouter.get("/registration/:token", async (req: Request, res: Response) => {
-    const token = req.params.token as string | null;
-    if(!token) {
-        return res.status(500).json({message: "Internal server error"})
-    }
-    const registrationStatus = await getRegistration(token);
-    if(registrationStatus == null) {
-        return res.status(500).json({message: "Internal server error"})
-    } else {
-        if(registrationStatus) return res.status(200).send()
-        return res.status(404).json({message: "No registration request found"})
-    }
-})
-
-AuthRouter.post("/registration/:token", async (req: Request, res: Response) => {
-    const token = req.params.token as string | null;
-    const { username, password } = req.body;
-    if(!token || !username || !password) {
-        return res.status(500).json({message: "Internal server error"})
-    }
-    if(username.trim() == "" || password.trim() == "") {
-        return res.status(500).json({message: "Internal server error"})
-    }
-    const registration = await getRegistration(token);
-    if(registration == null) {
-        return res.status(500).json({message: "Internal server error"})
-    } else {
-        if(!registration) return res.status(404).json({message: "No registration request found"})
-
-        const user = await getUserFromUsername(username);
-        if (user) {
-            return res.status(500).json({message: "Username is already taken"});
-        }
-
-        const invalidated = await invalidateRegistrationToken(token);
-        if(invalidated) {
-            const result = await createUser(username, password, registration.role)
-            if(result) {
-                return res.status(200).json({mesesage: "Account has been created"})
-            }
-        }
-        return res.status(500).json({mesesage: "Internal server error"})
-
-    }
-})

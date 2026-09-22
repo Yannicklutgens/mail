@@ -1,9 +1,10 @@
 import { sign, verify } from "jsonwebtoken";
 import {UserRecord, User} from "../models/user.model";
 import { getConnection } from "../db/database";
-import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {RefreshToken} from "../models/refresh-token.model";
-import {authService, getUserFromID} from "./authService";
+import {hashToken} from "../utils/hash";
+import {getUserRecordFromID} from "./userService";
 import { env } from "../config/env";
 
 export function generateRefreshToken(user: User): string {
@@ -91,9 +92,6 @@ export function generateAccessToken(user: User): string {
     role: user.role
   }, env.jwtSecret, { expiresIn: '15m' });
 }
-export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
 
 export async function verifyAccessToken(token: string): Promise<User | null> {
   try {
@@ -102,7 +100,7 @@ export async function verifyAccessToken(token: string): Promise<User | null> {
       return null
     }
 
-    const dbUser = await getUserFromID(payload.userid)
+    const dbUser = await getUserRecordFromID(payload.userid)
     if (!dbUser) {
       return null
     }

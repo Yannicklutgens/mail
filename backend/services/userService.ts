@@ -1,6 +1,17 @@
-import {User} from "../models/user.model";
+import {User, UserRecord} from "../models/user.model";
+import * as database from "../db/database";
 import {getConnection} from "../db/database";
 import {UUID} from "node:crypto";
+
+export async function getUserRecordFromID(userID: UUID): Promise<UserRecord | null> {
+    const connection = database.getConnection();
+    try {
+        const rows = await connection.query("SELECT * FROM user WHERE id = ?", [userID]);
+        return rows.length > 0 ? rows[0] : null;
+    } catch (error) {
+        throw error;
+    }
+}
 
 export async function getUsers(): Promise<User[] | null> {
   try {
