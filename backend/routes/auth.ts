@@ -109,20 +109,3 @@ AuthRouter.post("/logout", async (req: Request, res: Response) => {
         return res.status(500).json({message: "Internal server error"})
     }
 })
-
-// AuthRouter.post("/register", async (req: Request, res: Response) => {
-//     const { username, password } = req.body;
-//
-//     if (!username || !password) {
-//         return res.status(500).json({
-//             message: "Username or password cannot be empty",
-//         });
-//     }
-//
-//     if(await createUser(username, password)) {
-//         // TODO: RETURN ACCESS/REFRESH TOKEN
-//         res.status(200).json({
-//             "message": "success"
-//         })
-//     }
-// });

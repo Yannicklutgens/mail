@@ -60,9 +60,6 @@ export async function verifyRefreshToken(token: string): Promise<{user: UserReco
           token_id: refresh_token.id
         })
       }
-
-    } else {
-      console.log("no valid refresh token found")
     }
   } catch (error) {
     console.log(error)
