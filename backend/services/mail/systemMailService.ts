@@ -13,10 +13,10 @@ export async function sendSystemMail<T extends MailType>(to: string, type: T, da
     port: env.mail.port,
     secure: false,
     auth: {
-      user: env.mail.noreply.user,
+      user: env.mail.noreply.mail,
       pass: env.mail.noreply.password,
     },
   });
 
-  await transporter.sendMail({ from: env.mail.noreply.user, to, subject, text, html });
+  await transporter.sendMail({ from: env.mail.noreply.username, to, subject, text, html });
 }

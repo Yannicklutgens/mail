@@ -1,34 +1,47 @@
-import {getDocker} from "../docker";
-import {env} from "../config/env";
-import {PassThrough} from "node:stream";
-import {text} from "node:stream/consumers";
+import {execInContainer, execLines} from "../docker";
+import {DkimRecord} from "../models/dkim-record.model";
 
 export async function getUsers(): Promise<string[]> {
-  const container = getDocker().getContainer(env.mailContainer)
+  return execLines(['doveadm', 'user', '*'])
+}
 
-  const exec = await container.exec({
-    Cmd: ['doveadm', 'user', '*'],
-    AttachStdout: true,
-    AttachStderr: true
+export async function testAuth(email: string, password: string): Promise<boolean> {
+  const { exitCode } = await execInContainer(['doveadm', 'auth', 'test', email], {
+    stdin: password + "\n",
   })
+  return exitCode === 0
+}
 
-  const stream = await exec.start({})
-
-  // Docker multiplexes stdout and stderr into a single framed stream
-  const stdout = new PassThrough()
-  const stderr = new PassThrough()
-  getDocker().modem.demuxStream(stream, stdout, stderr)
-  stream.on("end", () => {
-    stdout.end()
-    stderr.end()
+export async function createUser(email: string, password: string): Promise<boolean> {
+  const { exitCode } = await execInContainer(['setup', 'email', 'add', email], {
+    stdin: password + "\n" + password + "\n",
   })
+  return exitCode === 0
+}
 
-  const [out, err] = await Promise.all([text(stdout), text(stderr)])
+export async function deleteUser(email: string): Promise<boolean> {
+  const { exitCode } = await execInContainer(['setup', 'email', 'del', email])
+  return exitCode === 0
+}
 
-  const {ExitCode} = await exec.inspect()
-  if (ExitCode !== 0) {
-    throw new Error(err.trim() || `doveadm exited with code ${ExitCode}`)
-  }
+export async function updateUser(email: string, password: string): Promise<boolean> {
+  const { exitCode } = await execInContainer(['setup', 'email', 'update', email], {
+    stdin: password + "\n" + password + "\n",
+  })
+  return exitCode === 0
+}
 
-  return out.split("\n").map((line) => line.trim()).filter(Boolean)
+
+export async function registerDomain(domain: string, selector = "mail"): Promise<DkimRecord> {
+  await execLines(['setup', 'config', 'dkim', 'domain', domain, 'selector', selector])
+
+  const name = `${selector}._domainkey.${domain}`
+
+  const [firstLine, ...rest] = await execLines([
+    'cat', `/tmp/docker-mailserver/opendkim/keys/${domain}/${selector}.txt`,
+  ])
+  const zone = [firstLine, ...rest].join(" ")
+  const value = [...zone.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("")
+
+  return { name, value }
 }

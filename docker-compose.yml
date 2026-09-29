@@ -38,13 +38,32 @@ services:
       APPURL: ${APPURL:-http://localhost:8080}
       SMTP_HOST: ${SMTP_HOST:?SMTP_HOST must be set in .env}
       SMTP_PORT: ${SMTP_PORT:-587}
-      NOREPLY_USER: ${NOREPLY_USER:?NOREPLY_USER must be set in .env}
+      NOREPLY_USERNAME: ${NOREPLY_USERNAME:-Noreply}
+      NOREPLY_MAIL: ${NOREPLY_MAIL:?NOREPLY_MAIL must be set in .env}
       NOREPLY_PASSWORD: ${NOREPLY_PASSWORD:?NOREPLY_PASSWORD must be set in .env}
     depends_on:
       db:
         condition: service_healthy
     networks:
       - mailwebsite_net
+      - manager_net
+  mailserver-manager:
+    build:
+      context: ./mailserver-manager
+      dockerfile: Dockerfile
+    container_name: mailwebsite_mailserver_manager
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      API_KEY: ${API_KEY:-api_key}
+      SOCKET_PATH: ${SOCKET_PATH:-/var/run/docker.sock}
+      MAIL_CONTAINER: ${MAIL_CONTAINER:-mailserver}
+    volumes:
+      - ${SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
+    networks:
+      - manager_net
   frontend:
     build:
       context: .
@@ -61,4 +80,6 @@ volumes:
   db_data:
 networks:
   mailwebsite_net:
+    driver: bridge
+  manager_net:
     driver: bridge

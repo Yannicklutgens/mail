@@ -28,7 +28,8 @@ export const env = {
     host: required("SMTP_HOST"),
     port: Number(process.env.SMTP_PORT) || 587,
     noreply: {
-      user: required("NOREPLY_USER"),
+      username: process.env.NOREPLY_USERNAME || "Noreply",
+      mail: required("NOREPLY_MAIL"),
       password: required("NOREPLY_PASSWORD"),
     }
   }
