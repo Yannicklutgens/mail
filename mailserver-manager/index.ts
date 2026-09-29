@@ -14,12 +14,12 @@ const app = express();
 
 app.use(express.json());
 
-// app.use(requireAuth)
+app.use(requireAuth)
 
 // GET: /users -> return all mail accounts
 // POST: /users -> create mail account
-// DELETE: /users/:email -> delete one account
-// PUT: /users/:email -> update account password (only updatable thing)
+// DELETE: /users?email -> delete one account
+// PUT: /users?email -> update account password (only updatable thing)
 // POST: /login -> test login credentials
 // POST: /domains -> returns dkim record for new domain
 
