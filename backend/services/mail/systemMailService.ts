@@ -18,5 +18,9 @@ export async function sendSystemMail<T extends MailType>(to: string, type: T, da
     },
   });
 
-  await transporter.sendMail({ from: env.mail.noreply.username, to, subject, text, html });
+  await transporter.sendMail({
+    from: {
+      name: env.mail.noreply.username,
+      address: env.mail.noreply.mail
+    }, to, subject, text, html });
 }

@@ -25,6 +25,7 @@ export const env = {
   jwtSecret: required("JWT_SECRET", "secret"),
 
   mail: {
+    apiKey: required("API_KEY", "API_KEY"),
     host: required("SMTP_HOST"),
     port: Number(process.env.SMTP_PORT) || 587,
     noreply: {

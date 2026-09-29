@@ -13,7 +13,7 @@ import LoginPage from "./pages/LoginPage.tsx";
 // Admin pages
 import DashboardPage from "./pages/admin/DashboardPage.tsx";
 import UsersPage from "./pages/admin/users/UsersPage.tsx";
-import MailboxesPage from "./pages/admin/MailboxesPage.tsx";
+import MailboxesPage from "./pages/admin/mailboxes/MailboxesPage.tsx";
 
 import '@jannes64/ui/dist/styles/index.css'
 import RequireAuth from "./components/RequireAuth";

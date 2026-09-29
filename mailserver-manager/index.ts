@@ -24,7 +24,7 @@ app.use(requireAuth)
 // POST: /domains -> returns dkim record for new domain
 
 app.get("/users", async (req: Request, res: Response) => {
-  res.json({users: await getUsers()})
+  return res.json({users: await getUsers()})
 })
 
 app.post("/users", async (req: Request, res: Response) => {

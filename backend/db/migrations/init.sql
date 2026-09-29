@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: db.jannes64.nl
--- Generation Time: Sep 17, 2026 at 08:58 AM
+-- Generation Time: Sep 29, 2026 at 01:31 PM
 -- Server version: 10.11.18-MariaDB-0+deb12u1
 -- PHP Version: 8.3.24
 
@@ -20,6 +20,17 @@ SET time_zone = "+00:00";
 --
 -- Database: `MailWebsiteERD`
 --
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `domain`
+--
+
+CREATE TABLE `domain` (
+                          `id` uuid NOT NULL,
+                          `domain` varchar(255) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
@@ -78,6 +89,7 @@ CREATE TABLE `user` (
                         `username` varchar(16) NOT NULL,
                         `password_hash` varchar(255) NOT NULL,
                         `role` enum('user','admin') NOT NULL DEFAULT 'user',
+                        `email` varchar(255) NOT NULL DEFAULT '',
                         `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
                         `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -85,6 +97,13 @@ CREATE TABLE `user` (
 --
 -- Indexes for dumped tables
 --
+
+--
+-- Indexes for table `domain`
+--
+ALTER TABLE `domain`
+    ADD PRIMARY KEY (`id`),
+  ADD KEY `domain` (`domain`);
 
 --
 -- Indexes for table `mailbox`
