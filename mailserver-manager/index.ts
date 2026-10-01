@@ -3,6 +3,7 @@ import { Router, Request, Response } from "express";
 import {requireAuth} from "./middleware/requireAuth";
 import {createUser, deleteUser, getUsers, registerDomain, testAuth, updateUser} from "./services/mailService";
 import {restartContainer} from "./docker";
+import {isValidDomain, isValidEmail, isValidUsername} from "./utils/validation";
 
 const app = express();
 
@@ -29,7 +30,7 @@ app.get("/users", async (req: Request, res: Response) => {
 
 app.post("/users", async (req: Request, res: Response) => {
 
-  const {username, password, domain} = req.body;
+  let {username, password, domain} = req.body;
 
   if(!username || !password ||!domain) {
     return res.status(500).json({message: "Username, password or domain cannot be empty."})
@@ -38,7 +39,21 @@ app.post("/users", async (req: Request, res: Response) => {
   if(username.trim() === "" || password.trim() === "" || domain.trim() === "") {
     return res.status(500).json({message: "Username, password or domain cannot be empty."})
   }
-  // VALIDATE USERNAME PASSWORD AND DOMAIN ON REGEX
+
+  username = username.toLowerCase()
+  domain = domain.toLowerCase()
+
+  if(!isValidUsername(username)) {
+    return res.status(500).json({message: "Invalid username"})
+  }
+
+  if(!isValidDomain(domain)) {
+    return res.status(500).json({message: "Invalid domain"})
+  }
+
+  if(!isValidEmail(username + "@" + domain)) {
+    return res.status(500).json({message: "Invalid email"})
+  }
 
   try {
     if(await createUser(username + '@' + domain, password)) {
@@ -63,7 +78,13 @@ app.delete("/users", async (req: Request, res: Response) => {
     return res.status(500).json({message: "Invalid email"})
   }
 
-  if(await deleteUser(email)) {
+  const lowerEmail = email.toLowerCase()
+
+  if(!isValidEmail(lowerEmail)) {
+    return res.status(500).json({message: "Invalid email"})
+  }
+
+  if(await deleteUser(lowerEmail)) {
     return res.status(200).json({message: "User has been deleted"});
   } else {
     return res.status(500).json({message: "Internal server error"})
@@ -82,7 +103,13 @@ app.put("/users", async (req: Request, res: Response) => {
     return res.status(500).json({message: "Invalid email"})
   }
 
-  if(await updateUser(email, password)) {
+  const lowerEmail = email.toLowerCase()
+
+  if(!isValidEmail(lowerEmail)) {
+    return res.status(500).json({message: "Invalid email"})
+  }
+
+  if(await updateUser(lowerEmail, password)) {
     return res.status(200).json({message: "User has been updated"});
   } else {
     return res.status(500).json({message: "Internal server error"})
@@ -90,7 +117,7 @@ app.put("/users", async (req: Request, res: Response) => {
 })
 
 app.post("/login", async (req: Request, res: Response) => {
-  const {email, password} = req.body;
+  let {email, password} = req.body;
 
   if(!email || !password) {
     return res.status(500).json({message: "Username or password cannot be empty."})
@@ -100,14 +127,30 @@ app.post("/login", async (req: Request, res: Response) => {
     return res.status(500).json({message: "Username or password cannot be empty."})
   }
 
-  return res.json(await testAuth(email, password))
+  email = email.toLowerCase()
+
+  if(!isValidEmail(email)) {
+    return res.status(500).json({message: "Invalid email"})
+  }
+
+  if(await testAuth(email, password)) {
+    return res.status(200).json({message: "Login success"})
+  } else {
+    return res.status(500).json({message: "Failed to login"})
+  }
 })
 
 app.post("/domains", async (req: Request, res: Response) => {
-  const {domain} = req.body;
+  let {domain} = req.body;
   if(!domain) {
     return res.status(500).json({message: "Domain cannot be empty"})
   }
+
+  if(typeof domain !== "string" || !isValidDomain(domain.toLowerCase())) {
+    return res.status(500).json({message: "Invalid domain"})
+  }
+
+  domain = domain.toLowerCase()
 
   res.status(200).json({dkim: await registerDomain(domain)})
 

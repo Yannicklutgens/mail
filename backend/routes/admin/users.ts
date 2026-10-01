@@ -6,14 +6,21 @@ import {env} from "../../config/env";
 import {deleteUser, getUserFromID, getUsers, updateUser} from "../../services/userService";
 import {Role, User} from "../../models/user.model";
 import {isUUID} from "../../utils/uuid";
+import {isValidEmail} from "../../utils/validation";
 
 export const UsersHandler = Router()
 
 UsersHandler.post("/", async (req: Request, res: Response) => {
-  const {email, role} = req.body;
+  let {email, role} = req.body;
   if(!email) {
     return res.status(500).json({message: "Username or email cannot be empty"})
   }
+
+  if(typeof email !== "string" || !isValidEmail(email.toLowerCase())) {
+    return res.status(500).json({message: "Invalid email"})
+  }
+
+  email = email.toLowerCase()
 
   const registration_token = await createRegistration(email, role)
 

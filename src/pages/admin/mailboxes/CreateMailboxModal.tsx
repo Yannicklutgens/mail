@@ -1,7 +1,6 @@
 import {useEffect, useState} from "react";
-import {api} from "../../../api/client.ts";
 import {Button, Field, Modal, Select} from "@jannes64/ui";
-import {getDomains} from "../../../services/mailboxService.ts";
+import {createMailbox, getDomains} from "../../../services/mailboxService.ts";
 import type {DomainRecord} from "../../../models/domain.model.ts";
 
 export default function CreateMailboxModal({onSave, onClose}: {onSave: () => void, onClose: () => void}) {
@@ -23,30 +22,25 @@ export default function CreateMailboxModal({onSave, onClose}: {onSave: () => voi
   }
 
 
-  async function createMailbox() {
+  async function submitMailbox() {
     setError("")
-    const res = await api.post("/admin/mailboxes", {
-      username,
-      password,
-      domain
-    })
-    if(res.status === 200) {
+    const res = await createMailbox(username, password, domain)
+    if(res === true) {
       onSave()
       setSent(true)
 
 
     } else {
-      const {message} = await res.json()
-      setError(message)
+      setError(res)
     }
   }
 
   return (
   <Modal onDismiss={onClose}>
-    <h3>Create user</h3>
+    <h3>Create mailbox</h3>
     {sent ? (
     <div>
-      <p>Registration request has been sent</p>
+      <p>Mailbox has been created</p>
       <div className="page-actions">
         <Button
         variant="primary"
@@ -87,7 +81,7 @@ export default function CreateMailboxModal({onSave, onClose}: {onSave: () => voi
       </Field>
       {error && <p className="error-text">{error}</p>}
       <div className="page-actions">
-        <Button variant="primary" onClick={createMailbox}>
+        <Button variant="primary" onClick={submitMailbox}>
           Create mailbox
         </Button>
         <Button onClick={onClose}>

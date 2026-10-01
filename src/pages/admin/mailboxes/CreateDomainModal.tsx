@@ -1,6 +1,6 @@
 import {useState} from "react";
-import {api} from "../../../api/client.ts";
 import {Button, Field, Modal} from "@jannes64/ui";
+import {createDomain} from "../../../services/mailboxService.ts";
 
 export default function CreateDomainModal({onClose}: {onClose: () => void}) {
 
@@ -9,21 +9,18 @@ export default function CreateDomainModal({onClose}: {onClose: () => void}) {
   const [error, setError] = useState("");
   async function sendDomainCreation() {
     setError("")
-    const res = await api.post("/admin/mailboxes/domains", {
-      domain
-    })
-    if(res.status === 200) {
+    const res = await createDomain(domain)
+    if(res === true) {
       setSent(true)
 
     } else {
-      const {message} = await res.json()
-      setError(message)
+      setError(res)
     }
   }
 
   return (
   <Modal onDismiss={onClose}>
-    <h3>Create user</h3>
+    <h3>Onboard domain</h3>
     {sent ? (
     <div>
       <p>Domain has been created</p>
@@ -36,7 +33,7 @@ export default function CreateDomainModal({onClose}: {onClose: () => void}) {
     </div>
     ) : (
     <div>
-      <Field label="Email">
+      <Field label="Domain">
         <input
         value={domain}
         onChange={(e) => setDomain(e.target.value)}
@@ -46,7 +43,7 @@ export default function CreateDomainModal({onClose}: {onClose: () => void}) {
       {error && <p className="error-text">{error}</p>}
       <div className="page-actions">
         <Button variant="primary" onClick={sendDomainCreation}>
-          Send registration request
+          Create Domain
         </Button>
         <Button onClick={onClose}>
           Cancel

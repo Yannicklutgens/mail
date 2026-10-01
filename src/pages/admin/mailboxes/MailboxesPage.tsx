@@ -38,7 +38,7 @@ export default function MailboxesPage() {
     <PageHeader
     title="Mailboxes"
     actions={
-      <div>
+      <div className="page-actions">
         <Button variant="primary" onClick={() => setShowCreateDomainModal(true)}>
           Onboard Domain
         </Button>
@@ -85,7 +85,7 @@ export default function MailboxesPage() {
     )}
 
     {showMailboxDetailModal && (
-    <MailboxDetailModal mailbox={selectedMailbox} onClose={() => setShowMailboxDetailModal(false)}/>
+    <MailboxDetailModal onSave={loadMailboxes} mailbox={selectedMailbox} onClose={() => setShowMailboxDetailModal(false)}/>
     )}
 
     {showCreateDomainModal && (

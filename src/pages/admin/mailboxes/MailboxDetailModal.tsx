@@ -1,15 +1,16 @@
-import {Button, Modal} from "@jannes64/ui";
+import {Button, Field, Modal} from "@jannes64/ui";
 import {useState} from "react";
 import WarningPopup from "../../../components/WarningPopup.tsx";
 import type {Mailbox} from "../../../models/mailbox.model.ts";
+import {deleteMailbox, updateMailbox} from "../../../services/mailboxService.ts";
 
-export default function MailboxDetailModal({onClose, mailbox}: {onClose: () => void, mailbox: Mailbox | null}) {
+export default function MailboxDetailModal({onSave, onClose, mailbox}: {onSave: () => void, onClose: () => void, mailbox: Mailbox | null}) {
 
   if(mailbox === null) {
     onClose();
     return;
   }
-
+  const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [response, setResponse] = useState("")
 
@@ -22,28 +23,15 @@ export default function MailboxDetailModal({onClose, mailbox}: {onClose: () => v
   async function updateUser() {
     setError("")
     setResponse("")
-    // const res = await api.patch("/admin/users/" + user!.id, {username, role})
-    // if(res.status === 200) {
-    //   setResponse("User has been updated.")
-    //   onSave()
-    // } else {
-    //   const json = await res.json();
-    //   setError(json.message)
-    // }
-  }
 
-  function askPasswordReset() {
-    setResponse("")
-    setPending({
-      message: "Are you sure you want to send a password reset?",
-      run: sendPasswordReset
-    })
-    setError("")
-  }
+    const res = await updateMailbox(mailbox!.email, password)
 
-  async function sendPasswordReset() {
-    setPending(null)
-    setResponse("Password reset has not been implemented")
+    if(res === true) {
+      setResponse("Mailbox has been updated.")
+      setPassword("")
+    } else {
+      setError(res)
+    }
   }
 
   function askDeleteUser() {
@@ -56,15 +44,14 @@ export default function MailboxDetailModal({onClose, mailbox}: {onClose: () => v
   }
   async function deleteUser() {
 
-    // const res = await api.delete("/admin/users/" + user!.id)
-    //
-    // if(res.status === 200) {
-    //   onSave()
-    //   onClose()
-    // } else {
-    //   const json = await res.json()
-    //   setError(json.message)
-    // }
+    const res = await deleteMailbox(mailbox!.email)
+
+    if(res === true) {
+      onSave()
+      onClose()
+    } else {
+      setError(res)
+    }
     setPending(null)
 
   }
@@ -77,28 +64,30 @@ export default function MailboxDetailModal({onClose, mailbox}: {onClose: () => v
 
   return (
     <Modal onDismiss={onClose}>
-      {/*<Field label="Username">*/}
-      {/*  <input*/}
-      {/*  value={username}*/}
-      {/*  onChange={(e) => setUsername(e.target.value)}*/}
-      {/*  style={{ width: "100%" }}*/}
-      {/*  />*/}
-      {/*</Field>*/}
-      {/*<Field label="Role">*/}
-      {/*  <Select*/}
-      {/*  value={role}*/}
-      {/*  onChange={(e) => setRole(e.target.value as Role)}*/}
-      {/*  style={{ width: "100%" }}*/}
-      {/*  >*/}
-      {/*    <option value={Role.USER}>User</option>*/}
-      {/*    <option value={Role.ADMIN}>Admin</option>*/}
-      {/*  </Select>*/}
-      {/*</Field>*/}
+      <h3>{mailbox.email}</h3>
+      <Field label="Username">
+        <input
+        value={mailbox.username}
+        style={{ width: "100%" }}
+        disabled
+        />
+      </Field>
+      <Field label="Domain">
+        <input
+        value={mailbox.domain}
+        style={{ width: "100%" }}
+        disabled
+        />
+      </Field>
+      <Field label="New Password">
+        <input
+        value={password}
+        type="password"
+        onChange={(e) => setPassword(e.target.value)}
+        style={{ width: "100%" }}
+        />
+      </Field>
       <div className="page-actions" style={{ marginTop: 16 }}>
-        <Button
-          variant="danger"
-          onClick={askPasswordReset}
-        >Send password reset</Button>
         <Button
           variant="danger"
           onClick={askDeleteUser}
@@ -109,7 +98,7 @@ export default function MailboxDetailModal({onClose, mailbox}: {onClose: () => v
       <div className="page-actions" style={{ marginTop: 16 }}>
         <Button
           variant="primary"
-          onClick={() => updateUser}
+          onClick={updateUser}
         >Save User</Button>
         <Button
           variant="default"

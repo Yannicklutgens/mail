@@ -1,7 +1,7 @@
 import {api} from "../api/client.ts";
 import type {Mailbox} from "../models/mailbox.model.ts";
 import type {DomainRecord} from "../models/domain.model.ts";
-import type {DkimRecord} from "../models/dkim-record.model.ts";
+import {isValidDomain, isValidEmail, isValidUsername} from "../utils/validation.ts";
 
 export async function getMailboxes() {
   const res = await api.get("/admin/mailboxes")
@@ -26,6 +26,61 @@ export function getMailbox(email: string) {
   return mailbox
 }
 
+export async function createMailbox(username: string, password: string, domain: string) {
+  username = username.toLowerCase()
+  domain = domain.toLowerCase()
+  if(!isValidUsername(username)) return "Invalid username"
+  if(!isValidDomain(domain)) return "Invalid domain"
+  if(!isValidEmail(username + "@" + domain)) return "Invalid email"
+
+  const res = await api.post("/admin/mailboxes", {username, password, domain})
+  if(res.status === 200) {
+    return true;
+  } else {
+    const json= await res.json()
+    return json.message;
+  }
+}
+
+export async function updateMailbox(email: string, password: string) {
+  email = email.toLowerCase()
+  if(!isValidEmail(email)) return "Invalid email"
+
+  const res = await api.put("/admin/mailboxes?email=" + email, {password})
+  if(res.status === 200) {
+    return true;
+  } else {
+    const json= await res.json()
+    return json.message;
+  }
+}
+
+export async function deleteMailbox(email: string) {
+  email = email.toLowerCase()
+  if(!isValidEmail(email)) return "Invalid email"
+
+  const res = await api.delete("/admin/mailboxes?email=" + email)
+  if(res.status === 200) {
+    return true;
+  } else {
+    const json= await res.json()
+    return json.message;
+  }
+}
+
+export async function mailboxLogin(email: string, password: string) {
+  email = email.toLowerCase()
+  if(!isValidEmail(email)) return "Invalid email"
+
+  const res = await api.post("/admin/mailboxes/login", {email, password})
+  if(res.status === 200) {
+    return true;
+  } else {
+    const json= await res.json()
+    return json.message;
+  }
+}
+
 function formatMailboxes(mailboxes: string[]): Mailbox[] {
   return mailboxes.map((email) => getMailbox(email))
 }
@@ -41,13 +96,16 @@ export async function getDomains() {
 }
 
 export async function createDomain(domain: string) {
+  domain = domain.toLowerCase()
+  if(!isValidDomain(domain)) return "Invalid domain"
+
   const res = await api.post("/admin/mailboxes/domains", {
     domain
   })
   if(res.status === 200) {
-    const json: {dkim: DkimRecord} = await res.json()
-    return json.dkim
+    return true;
   } else {
-    return null;
+    const json= await res.json()
+    return json.message;
   }
 }

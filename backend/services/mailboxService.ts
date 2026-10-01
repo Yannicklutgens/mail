@@ -14,6 +14,11 @@ export async function getMailboxes() {
   }
 }
 
+export async function loginMailbox(email: string, password: string) {
+  const res = await mailserver.post("/login", {email, password})
+  return res.status === 200
+}
+
 export async function createMailbox(username: string, password: string, domain: string) {
   try {
     const connection = getConnection()
@@ -29,6 +34,17 @@ export async function createMailbox(username: string, password: string, domain: 
     return false
   }
 }
+
+export async function updateMailbox(email: string, password: string) {
+  const res = await mailserver.put("/users?email=" + email, {password})
+  return res.status === 200
+}
+
+export async function deleteMailbox(email: string) {
+  const res = await mailserver.delete("/users?email=" + email)
+  return res.status === 200
+}
+
 
 export async function createDomain(domain: string) {
   try {
