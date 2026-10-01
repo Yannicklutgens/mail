@@ -95,8 +95,12 @@ app.put("/users", async (req: Request, res: Response) => {
   const {email} = req.query;
   const {password} = req.body;
 
-  if(!email || !password) {
-    return res.status(500).json({message: "Email or password cannot be empty"})
+  if(!email) {
+    return res.status(500).json({message: "Email cannot be empty"})
+  }
+
+  if(!password) {
+    return res.status(500).json({message: "Password cannot be empty"})
   }
 
   if(typeof email !== "string") {
