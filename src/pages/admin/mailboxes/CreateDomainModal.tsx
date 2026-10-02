@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {Button, Field, Modal} from "@jannes64/ui";
+import {Button, CopyField, Field, Modal} from "@jannes64/ui";
 import {createDomain} from "../../../services/mailboxService.ts";
 
 export default function CreateDomainModal({onClose}: {onClose: () => void}) {
@@ -7,14 +7,17 @@ export default function CreateDomainModal({onClose}: {onClose: () => void}) {
   const [domain, setDomain] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+
+  const [dkim, setDkim] = useState<{name: string, value: string}>({name: "", value: ""})
   async function sendDomainCreation() {
     setError("")
     const res = await createDomain(domain)
-    if(res === true) {
+    if(res.status) {
+      setDkim(res.dkim)
       setSent(true)
 
     } else {
-      setError(res)
+      setError(res.message)
     }
   }
 
@@ -24,6 +27,9 @@ export default function CreateDomainModal({onClose}: {onClose: () => void}) {
     {sent ? (
     <div>
       <p>Domain has been created</p>
+      <p className="muted">Add this TXT record to your DNS:</p>
+      <CopyField label="Name" value={dkim.name} />
+      <CopyField label="Value" value={dkim.value} multiline rows={6} />
       <div className="page-actions">
         <Button
         variant="primary"

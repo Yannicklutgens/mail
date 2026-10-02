@@ -97,15 +97,16 @@ export async function getDomains() {
 
 export async function createDomain(domain: string) {
   domain = domain.toLowerCase()
-  if(!isValidDomain(domain)) return "Invalid domain"
+  if(!isValidDomain(domain)) return {status: false, message: "Invalid domain"}
 
   const res = await api.post("/admin/mailboxes/domains", {
     domain
   })
+  const json= await res.json()
+
   if(res.status === 200) {
-    return true;
+    return {status: true, dkim: json.dkim};
   } else {
-    const json= await res.json()
-    return json.message;
+    return {status: false, message: json.message};
   }
 }
