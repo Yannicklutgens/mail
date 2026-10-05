@@ -30,3 +30,56 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## API
+
+Base URL: `http://localhost:3000`. All bodies are JSON.
+
+### Authentication
+- **Access token:** routes marked 🔒 need the `Authorization: Bearer <access_token>` header. You get the access token from `/auth/login` or `/auth/me`.
+- **Refresh token:** stored in the httpOnly `refresh_token` cookie, so send requests with credentials.
+- **Errors** return `{ message }`. Status codes: `401` missing or invalid token, `403` wrong role, `404` not found, `500` validation or server errors.
+
+### Validation rules
+- **username:** lowercase letters and digits; it must start with a letter; `.` or `-` may only appear between letters or digits (`/^[a-z](?:[.-]?[a-z0-9])*$/`).
+- **domain:** at least two dot-separated labels, no spaces or `@`.
+- **email:** a valid `username@domain`. Input is lowercased before checking.
+
+### Auth — `/auth`
+| Method | Path | Auth | Params / Body | Response |
+|---|---|---|---|---|
+| POST | `/auth/login` | – | body: `username`, `password` | `{ user, access_token }` and sets the `refresh_token` cookie |
+| POST | `/auth/me` | cookie | `refresh_token` cookie | `{ user, access_token }` and rotates the cookie |
+| POST | `/auth/logout` | cookie | `refresh_token` cookie | `{ message }` and clears the cookie |
+| GET | `/auth/registration/:token` | – | param: `token` | `200` if the registration is valid, otherwise `404` |
+| POST | `/auth/registration/:token` | – | param: `token`; body: `username`, `password` (not blank, username must be unused) | `{ message }` |
+
+### Mailboxes (user) — `/mailboxes` 🔒 role `user` — 🚧 WIP
+> Work in progress: these routes and their request/response shapes may still change.
+
+| Method | Path | Params / Body | Response |
+|---|---|---|---|
+| POST | `/mailboxes/login` | body: `email` (valid email), `password` | `{ message }` |
+| POST | `/mailboxes/logout` | body: `email` (valid email) | `{ message }` |
+
+### Admin — users — `/admin/users` 🔒 role `admin`
+| Method | Path | Params / Body | Response |
+|---|---|---|---|
+| GET | `/admin/users` | – | `{ users }` |
+| POST | `/admin/users` | body: `email` (valid email), `role?` (`user`/`admin`, default `user`) | sends a registration email, then `{ message }` |
+| GET | `/admin/users/:id` | param: `id` (UUID) | `User` |
+| PATCH | `/admin/users/:id` | param: `id` (UUID, not your own); body: `username` (unused), `role` (`user`/`admin`) | `{ user }` |
+| DELETE | `/admin/users/:id` | param: `id` (UUID, not your own) | `200` with an empty body |
+
+### Admin — mailboxes — `/admin/mailboxes` 🔒 role `admin`
+| Method | Path | Params / Body | Response |
+|---|---|---|---|
+| GET | `/admin/mailboxes` | – | `{ mailboxes }` |
+| POST | `/admin/mailboxes` | body: `username` (valid username), `password`, `domain` (valid domain) | `{ message }` |
+| PUT | `/admin/mailboxes` | query: `email` (valid email); body: `password` | `{ message }` |
+| DELETE | `/admin/mailboxes` | query: `email` (valid email) | `{ message }` |
+| GET | `/admin/mailboxes/domains` | – | `{ domains }` |
+| POST | `/admin/mailboxes/domains` | body: `domain` (valid domain) | `{ dkim }`, the DKIM record to add to DNS |
+
+### `User` object
+`{ id: UUID, username: string, role: "user" | "admin", created_at: Date }`

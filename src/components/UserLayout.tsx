@@ -41,6 +41,12 @@ export default function UserLayout() {
       <Sidebar open={menuOpen}>
         <Brand>Mail</Brand>
         <SidebarNav>
+          <select>
+            <option>All</option>
+            <option>jannes@jannes64.nl</option>
+            <option>yannicklutgens@jannes64.nl</option>
+            <option>noreply@jannes64.nl</option>
+          </select>
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
