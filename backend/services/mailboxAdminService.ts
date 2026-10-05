@@ -1,8 +1,12 @@
 import {mailserver} from "../mailserver/api";
 import {getConnection} from "../db/database";
-import {randomUUID} from "node:crypto";
-import {DomainRecord} from "../models/mailbox.model";
+import {randomUUID, UUID} from "node:crypto";
+import {DomainRecord, MailboxRecord} from "../models/mailbox.model";
 import {DkimRecord} from "../models/dkim-record.model";
+import {hash} from "bcrypt";
+import {decrypt, encrypt} from "../utils/hash";
+import {ImapFlow} from "imapflow";
+import {env} from "../config/env";
 
 export async function getMailboxes() {
   const res = await mailserver.get("/users")
@@ -12,11 +16,6 @@ export async function getMailboxes() {
   } else {
     return null
   }
-}
-
-export async function loginMailbox(email: string, password: string) {
-  const res = await mailserver.post("/login", {email, password})
-  return res.status === 200
 }
 
 export async function createMailbox(username: string, password: string, domain: string) {
@@ -44,7 +43,6 @@ export async function deleteMailbox(email: string) {
   const res = await mailserver.delete("/users?email=" + email)
   return res.status === 200
 }
-
 
 export async function createDomain(domain: string) {
   try {

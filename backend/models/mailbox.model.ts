@@ -10,3 +10,12 @@ export interface Mailbox {
   username: string;
   domain: string;
 }
+
+export interface MailboxRecord {
+  id: UUID;
+  user_id: UUID;
+  email: string;
+  password_cipher: string;
+  createdAt: Date;
+  updatedAt: Date;
+}

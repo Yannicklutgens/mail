@@ -9,8 +9,8 @@ export async function sendSystemMail<T extends MailType>(to: string, type: T, da
   const { subject, text, html } = templates[type](data as any);
 
   const transporter = createTransport({
-    host: env.mail.host,
-    port: env.mail.port,
+    host: env.mail.smtp.host,
+    port: env.mail.smtp.port,
     secure: false,
     auth: {
       user: env.mail.noreply.mail,

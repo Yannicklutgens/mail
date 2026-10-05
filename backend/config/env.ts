@@ -23,11 +23,18 @@ export const env = {
 
   adminPassword: process.env.ADMIN_PASSWORD || "admin",
   jwtSecret: required("JWT_SECRET", "secret"),
+  masterPassword: required("MASTER_PASSWORD", "masterPassword"),
 
   mail: {
     apiKey: required("API_KEY", "API_KEY"),
-    host: required("SMTP_HOST"),
-    port: Number(process.env.SMTP_PORT) || 587,
+    smtp: {
+      host: required("SMTP_HOST"),
+      port: Number(process.env.SMTP_PORT) || 587,
+    },
+    imap: {
+      host: required("IMAP_HOST"),
+      port: Number(process.env.IMAP_PORT) || 993,
+    },
     noreply: {
       username: process.env.NOREPLY_USERNAME || "Noreply",
       mail: required("NOREPLY_MAIL"),

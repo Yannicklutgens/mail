@@ -4,6 +4,7 @@ import * as database from "./db/database";
 import { AuthRouter } from "./routes/auth";
 import cookieParser from "cookie-parser";
 import {AdminRouter} from "./routes/admin";
+import {MailboxesRouter} from "./routes/mailboxes";
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.use(cookieParser())
 
 app.use("/auth", AuthRouter);
 app.use("/admin", AdminRouter)
+app.use("/mailboxes", MailboxesRouter)
 
 app.listen(3000, "0.0.0.0", async () => {
   try {

@@ -4,11 +4,8 @@ import {
   createMailbox, deleteMailbox,
   getDomains,
   getMailboxes,
-  loginMailbox,
   updateMailbox
 } from "../../services/mailboxService";
-import {getConnection} from "../../db/database";
-import {mailserver} from "../../mailserver/api";
 import {isValidDomain, isValidEmail, isValidUsername} from "../../utils/validation";
 
 export const MailboxesHandler = Router()
@@ -85,31 +82,6 @@ MailboxesHandler.post("/domains", async (req: Request, res: Response) => {
     return res.status(200).json({dkim})
   } else {
     return res.status(500).json({message: "Internal server error"})
-  }
-})
-
-MailboxesHandler.post("/login", async (req: Request, res: Response) => {
-
-  let {email, password} = req.body;
-
-  if(!email || !password) {
-    return res.status(500).json({message: "Username, password cannot be empty"})
-  }
-
-  if(email.trim() === "" || password.trim() === "") {
-    return res.status(500).json({message: "Username, password cannot be empty"})
-  }
-
-  email = email.toLowerCase()
-
-  if(!isValidEmail(email)) {
-    return res.status(500).json({message: "Invalid email"})
-  }
-
-  if(await loginMailbox(email, password)) {
-    return res.status(200).json({message: "Login success"})
-  } else {
-    return res.status(500).json({message: "Failed to login"})
   }
 })
 

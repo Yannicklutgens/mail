@@ -55,5 +55,15 @@ export async function runSetupIfNeeded(): Promise<void> {
             "role": "admin",
         }
     );
+    if(!env.isProduction) {
+      await pool.query("INSERT INTO user (id,username,password_hash,role) VALUES (:id, :username, :password_hash, :role)",
+        {
+          "id": randomUUID(),
+          "username": "test",
+          "password_hash": await hash("test", 12),
+          "role": "user",
+        }
+      );
+    }
     console.log("DB setup complete");
 }
