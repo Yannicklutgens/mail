@@ -7,7 +7,7 @@ import AdminLayout from "./components/AdminLayout";
 // User pages
 import InboxPage from "./pages/InboxPage";
 import SentPage from "./pages/SentPage";
-import SettingsPage from "./pages/SettingsPage";
+import SettingsPage from "./pages/settings/SettingsPage.tsx";
 import LoginPage from "./pages/LoginPage.tsx";
 
 // Admin pages

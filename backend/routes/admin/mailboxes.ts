@@ -5,7 +5,7 @@ import {
   getDomains,
   getMailboxes,
   updateMailbox
-} from "../../services/mailboxService";
+} from "../../services/mailboxAdminService";
 import {isValidDomain, isValidEmail, isValidUsername} from "../../utils/validation";
 
 export const MailboxesHandler = Router()

@@ -11,6 +11,11 @@ export interface Mailbox {
   domain: string;
 }
 
+export interface UserMailbox {
+  id: UUID,
+  email: string;
+}
+
 export interface MailboxRecord {
   id: UUID;
   user_id: UUID;

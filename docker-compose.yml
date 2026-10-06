@@ -38,6 +38,8 @@ services:
       APPURL: ${APPURL:-http://localhost:8080}
       SMTP_HOST: ${SMTP_HOST:?SMTP_HOST must be set in .env}
       SMTP_PORT: ${SMTP_PORT:-587}
+      IMAP_HOST: ${IMAP_HOST:?IMAP_HOST must be set in .env}
+      IMAP_PORT: ${IMAP_PORT:-993}
       NOREPLY_USERNAME: ${NOREPLY_USERNAME:-Noreply}
       NOREPLY_MAIL: ${NOREPLY_MAIL:?NOREPLY_MAIL must be set in .env}
       NOREPLY_PASSWORD: ${NOREPLY_PASSWORD:?NOREPLY_PASSWORD must be set in .env}

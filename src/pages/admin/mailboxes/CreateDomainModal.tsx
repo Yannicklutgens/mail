@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {Button, CopyField, Field, Modal} from "@jannes64/ui";
-import {createDomain} from "../../../services/mailboxService.ts";
+import {createDomain} from "../../../services/mailboxAdminService.ts";
 
 export default function CreateDomainModal({onClose}: {onClose: () => void}) {
 

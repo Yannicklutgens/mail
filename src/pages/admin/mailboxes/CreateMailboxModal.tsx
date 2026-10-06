@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {Button, Field, Modal, Select} from "@jannes64/ui";
-import {createMailbox, getDomains} from "../../../services/mailboxService.ts";
+import {createMailbox, getDomains} from "../../../services/mailboxAdminService.ts";
 import type {DomainRecord} from "../../../models/domain.model.ts";
 
 export default function CreateMailboxModal({onSave, onClose}: {onSave: () => void, onClose: () => void}) {

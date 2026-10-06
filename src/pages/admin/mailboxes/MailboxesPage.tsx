@@ -1,6 +1,6 @@
 import {Button, PageHeader, TableWrap} from "@jannes64/ui";
 import {useEffect, useState} from "react";
-import {getMailbox, getMailboxes} from "../../../services/mailboxService.ts";
+import {getMailbox, getMailboxes} from "../../../services/mailboxAdminService.ts";
 import type {Mailbox} from "../../../models/mailbox.model.ts";
 import CreateMailboxModal from "./CreateMailboxModal.tsx";
 import MailboxDetailModal from "./MailboxDetailModal.tsx";

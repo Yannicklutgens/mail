@@ -2,7 +2,7 @@ import {Button, Field, Modal} from "@jannes64/ui";
 import {useState} from "react";
 import WarningPopup from "../../../components/WarningPopup.tsx";
 import type {Mailbox} from "../../../models/mailbox.model.ts";
-import {deleteMailbox, updateMailbox} from "../../../services/mailboxService.ts";
+import {deleteMailbox, updateMailbox} from "../../../services/mailboxAdminService.ts";
 
 export default function MailboxDetailModal({onSave, onClose, mailbox}: {onSave: () => void, onClose: () => void, mailbox: Mailbox | null}) {
 

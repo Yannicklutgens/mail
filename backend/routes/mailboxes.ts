@@ -3,7 +3,8 @@ import {requireAuth} from "../middleware/requireAuth";
 import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
 import {isValidEmail} from "../utils/validation";
-import {loginMailbox, logoutMailbox} from "../services/mailboxService";
+import {getFolders, getMailboxes, getMessages, loginMailbox, logoutMailbox} from "../services/mailboxUserService";
+import {UserMailbox} from "../models/mailbox.model";
 
 export const MailboxesRouter = Router();
 
@@ -15,11 +16,11 @@ MailboxesRouter.post("/login", async (req: Request, res: Response) => {
   let {email, password} = req.body;
 
   if(!email || !password) {
-    return res.status(500).json({message: "Username, password cannot be empty"})
+    return res.status(500).json({message: "Email or password cannot be empty"})
   }
 
   if(email.trim() === "" || password.trim() === "") {
-    return res.status(500).json({message: "Username, password cannot be empty"})
+    return res.status(500).json({message: "Email or password cannot be empty"})
   }
 
   email = email.toLowerCase()
@@ -39,11 +40,11 @@ MailboxesRouter.post("/logout", async (req: Request, res: Response) => {
   let {email} = req.body;
 
   if(!email) {
-    return res.status(500).json({message: "Username, password cannot be empty"})
+    return res.status(500).json({message: "Email cannot be empty"})
   }
 
   if(email.trim() === "") {
-    return res.status(500).json({message: "Username, password cannot be empty"})
+    return res.status(500).json({message: "Email cannot be empty"})
   }
 
   email = email.toLowerCase()
@@ -52,14 +53,70 @@ MailboxesRouter.post("/logout", async (req: Request, res: Response) => {
     return res.status(500).json({message: "Invalid email"})
   }
 
-  if(await logoutMailbox(email)) {
-    return res.status(200).json({message: "Login success"})
+  if(await logoutMailbox(email, res.locals.user.id)) {
+    return res.status(200).json({message: "Logout success"})
   } else {
-    return res.status(500).json({message: "Failed to login"})
+    return res.status(500).json({message: "Failed to logout"})
   }
 })
 
-MailboxesRouter.get("/:id/inbox", async (req: Request, res: Response) => {
-  let {id} = req.params;
+MailboxesRouter.get("/:mailboxid/:folder", async (req: Request, res: Response) => {
+  const {mailboxid, folder} = req.params;
 
+  if(!mailboxid || !folder) {
+    return res.status(500).json({message: "Mailbox id or folder cannot be empty"});
+  }
+
+  if(typeof mailboxid !== "string" || typeof folder !== "string") {
+    return res.status(500).json({message: "Invalid mailbox id or folder"});
+  }
+
+  if(mailboxid.trim() === "" || folder.trim() === "") {
+    return res.status(500).json({message: "Mailbox id or folder cannot be empty"});
+  }
+
+  const messages = getMessages(mailboxid, res.locals.user.id, folder)
+
+  return res.status(200).json(messages)
+
+})
+
+MailboxesRouter.get("/:mailboxid", async (req: Request, res: Response) => {
+  const {mailboxid} = req.params;
+
+
+  if(!mailboxid) {
+    return res.status(500).json({message: "Mailbox id cannot be empty"});
+  }
+
+  if(typeof mailboxid !== "string") {
+    return res.status(500).json({message: "Invalid mailbox id"});
+  }
+
+  if(mailboxid.trim() === "") {
+    return res.status(500).json({message: "Mailbox id cannot be empty"});
+  }
+
+  const folders = await getFolders(res.locals.user.id, mailboxid)
+
+  if(!folders) {
+    return res.status(500).json({message: "Internal server error"})
+  } else {
+    return res.status(200).json(folders)
+  }
+})
+
+MailboxesRouter.get("/", async (req: Request, res: Response) => {
+  const mailboxes = await getMailboxes(res.locals.user.id)
+
+  if(!mailboxes) {
+    return res.status(500).json({message: "Internal server error"})
+  } else {
+    const userMailboxes: UserMailbox[] = []
+    mailboxes.map(mailbox => userMailboxes.push({
+      email: mailbox.email,
+      id: mailbox.id
+    }))
+    return res.status(200).json(userMailboxes)
+  }
 })

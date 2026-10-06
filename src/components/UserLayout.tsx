@@ -1,4 +1,4 @@
-import { useState } from "react";
+import {useEffect, useState} from "react";
 import {NavLink, Outlet, useNavigate} from "react-router-dom";
 import {
   AppShell,
@@ -12,6 +12,8 @@ import {
   MenuButton, SidebarUser,
 } from "@jannes64/ui";
 import {logout, useAuth} from "../services/authService.ts";
+import type {UserMailbox} from "../models/mailbox.model.ts";
+import {getMailboxes} from "../services/mailboxUserService.ts";
 
 const NAV_ITEMS = [
   { to: "/", label: "Inbox", end: true },
@@ -21,6 +23,7 @@ const NAV_ITEMS = [
 
 export default function UserLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mailboxes, setMailboxes] = useState<UserMailbox[]>([])
   const { user } = useAuth()
   const navigate = useNavigate();
 
@@ -28,6 +31,17 @@ export default function UserLayout() {
     await logout()
     navigate("/login")
   }
+
+  async function load() {
+    const mailboxes = await getMailboxes()
+    if(mailboxes) {
+      setMailboxes(mailboxes)
+    }
+  }
+
+  useEffect(() => {
+    load()
+  }, [])
 
   return (
     <AppShell>
@@ -42,10 +56,12 @@ export default function UserLayout() {
         <Brand>Mail</Brand>
         <SidebarNav>
           <select>
+            {mailboxes.map(mailbox =>(
+              <option>{mailbox.email}</option>
+            ))}
+
             <option>All</option>
-            <option>jannes@jannes64.nl</option>
-            <option>yannicklutgens@jannes64.nl</option>
-            <option>noreply@jannes64.nl</option>
+
           </select>
           {NAV_ITEMS.map((item) => (
             <NavLink
