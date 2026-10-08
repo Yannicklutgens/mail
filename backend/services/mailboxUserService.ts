@@ -48,7 +48,7 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
   try {
     const connection = getConnection()
     const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
-      user_id: userid,
+      userid,
       mailboxid
     })
     if(rows.length > 0) {
@@ -69,15 +69,17 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
               uid: msg.uid,
               subject: msg.envelope?.subject,
               from: msg.envelope?.from?.[0],
+              to: msg.envelope?.to ?? [],
               date: msg.envelope?.date,
               seen: msg.flags?.has("\\Seen") ?? false,
+              mailboxID: mailboxid
             });
           }
         }
         return messages.reverse();
       } finally {
         lock.release();
-        await client.logout();
+        await client.logout().catch(() => {})
       }
     } else {
       return null;
@@ -109,22 +111,47 @@ export async function getFolders(userid: string, mailboxid: string) {
 
   const mailbox = mailboxes.filter(mailbox => mailbox.id === mailboxid)[0]
   const client = getClientFromMailbox(mailbox)
-  await client.connect()
 
-  const folderList = await client.list({ statusQuery: { messages: true, unseen: true } })
-  const folders: Folder[] = []
+  try {
 
-  folderList.map(folder => folders.push({
-    path: folder.path,
-    name: folder.name,
-    specialUse: folder.specialUse,
-    parentPath: folder.parentPath,
-    selectable: !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent"),
-    messages: folder.status?.messages ?? 0,
-    unseen: folder.status?.unseen ?? 0,
-  }))
+    await client.connect()
 
-  return folders
+    const folderList = await client.list({ statusQuery: { messages: true, unseen: true } })
+    const folders: Folder[] = []
+
+    folderList.map(folder => folders.push({
+      path: folder.path,
+      name: folder.name,
+      specialUse: folder.specialUse,
+      parentPath: folder.parentPath,
+      selectable: !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent"),
+      messages: folder.status?.messages ?? 0,
+      unseen: folder.status?.unseen ?? 0,
+    }))
+
+    return folders
+  } finally {
+    await client.logout().catch(() => {})
+  }
+
+}
+
+export async function getAllMessages(userid: string) {
+  const mailboxes = await getMailboxes(userid)
+
+  if(!mailboxes) {
+    return null
+  }
+
+  const messages: Message[] = []
+
+  for(let i = 0; i<mailboxes.length; i++) {
+    const inboxMessages = await getMessages(mailboxes[i].id, userid, "inbox") ?? []
+    messages.push(...inboxMessages)
+  }
+
+  messages.sort((a,b) => toTime(b.date) - toTime(a.date))
+  return messages.slice(0,50)
 }
 
 function getClientFromMailbox(mailbox: MailboxRecord) {
@@ -150,4 +177,10 @@ function getClientFromCredentials(user: string, pass: string) {
 
     }
   })
+}
+
+function toTime(date: string | Date | undefined) {
+  if (!date) return 0                      // no date → treated as oldest
+  const t = new Date(date).getTime()
+  return Number.isNaN(t) ? 0 : t           // unparseable string → also oldest
 }

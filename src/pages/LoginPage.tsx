@@ -32,7 +32,7 @@ export default function LoginPage() {
         setError(null);
         try {
             await login(username, password);
-            navigate("/")
+            navigate("/mail")
         } catch (e) {
             setError((e as Error).message);
         } finally {

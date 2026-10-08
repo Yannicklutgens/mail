@@ -5,8 +5,8 @@ import UserLayout from "./components/UserLayout";
 import AdminLayout from "./components/AdminLayout";
 
 // User pages
-import InboxPage from "./pages/InboxPage";
-import SentPage from "./pages/SentPage";
+// import InboxPage from "./pages/InboxPage";
+// import SentPage from "./pages/SentPage";
 import SettingsPage from "./pages/settings/SettingsPage.tsx";
 import LoginPage from "./pages/LoginPage.tsx";
 
@@ -20,6 +20,7 @@ import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole.tsx";
 import {Role} from "./models/user.model.ts";
 import RegistrationPage from "./pages/RegistrationPage.tsx";
+import MailboxFolderPage from "./pages/MailboxFolderPage.tsx";
 
 export default function App() {
 
@@ -30,8 +31,10 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<RequireRole role={Role.USER} />}>
           <Route element={<UserLayout />}>
-            <Route path="/" element={<InboxPage />} />
-            <Route path="/sent" element={<SentPage />} />
+            <Route path="/mail/:mailbox/:folder" element={<MailboxFolderPage />} />
+            <Route path="/mail" element={<MailboxFolderPage />} />
+            <Route path="/mail/all" element={<MailboxFolderPage all={true} />} />
+            {/*<Route path="/sent" element={<SentPage />} />*/}
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Route>

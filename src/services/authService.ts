@@ -89,6 +89,7 @@ export function bootstrap(): Promise<void> {
       if (res.ok) {
         const data: LoginSuccess = await res.json();
         access_token = data.access_token;
+        console.log(access_token)
         setState({ user: data.user, status: "authenticated" });
       } else {
         access_token = null;
@@ -107,7 +108,7 @@ export function getAccessToken(): string | null {
 
 const roleHomes: Record<Role, string> = {
   [Role.ADMIN]: "/admin",
-  [Role.USER]: "/"
+  [Role.USER]: "/mail/"
 }
 
 export function getRoleHome(role: Role): string {

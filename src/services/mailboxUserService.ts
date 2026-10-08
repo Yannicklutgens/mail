@@ -1,5 +1,6 @@
 import {api} from "../api/client.ts";
-import type {UserMailbox} from "../models/mailbox.model.ts";
+import type {Folder, UserMailbox} from "../models/mailbox.model.ts";
+import type {Message} from "../models/message.model.ts";
 
 export async function getMailboxes() {
   const res = await api.get("/mailboxes")
@@ -11,9 +12,65 @@ export async function getMailboxes() {
   }
 }
 
+export async function getFolders(mailboxid: string) {
+  const res = await api.get("/mailboxes/" + mailboxid)
+  if(res.status === 200) {
+    const json: Folder[] = await res.json()
+    return json
+  } else {
+    return null
+  }
+}
+
+export async function getMessages(mailbox: string, folder: string = "") {
+  let res: Response | null = null
+  if(mailbox === "all") {
+    res = await api.get("/mailboxes/all")
+  } else {
+    res = await api.get("/mailboxes/" + mailbox + "/" + folder)
+  }
+  if(res.status === 200) {
+    const json: Message[] = await res.json()
+    return json
+  } else {
+    return null
+  }
+}
+
+export async function getAllMessages() {
+  const res = await api.get("/mailboxes/all")
+  if(res.status === 200) {
+    const json: Message[] = await res.json()
+    return json
+  } else {
+    return null
+  }
+}
+
+
 export async function addMailbox(email: string, password: string) {
   const res = await api.post("/mailboxes/login", {
     email, password
   })
   return res.status === 200
+}
+
+// today → "14:05", yesterday → "Yesterday 14:05", older → "12 Mar 2026 14:05"
+export function toTime(date: string | Date | undefined) {
+  if (!date) return ""
+  const d = new Date(date)
+  if (Number.isNaN(d.getTime())) return ""
+
+  const time = d.toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"})
+
+  const startOfToday = new Date()
+  startOfToday.setHours(0, 0, 0, 0)
+  const startOfYesterday = new Date(startOfToday)
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1)
+
+  if (d >= startOfToday) return time
+  if (d >= startOfYesterday) return `Yesterday ${time}`
+
+  const day = d.toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"})
+  return `${day} ${time}`
 }

@@ -3,8 +3,16 @@ import {requireAuth} from "../middleware/requireAuth";
 import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
 import {isValidEmail} from "../utils/validation";
-import {getFolders, getMailboxes, getMessages, loginMailbox, logoutMailbox} from "../services/mailboxUserService";
+import {
+  getAllMessages,
+  getFolders,
+  getMailboxes,
+  getMessages,
+  loginMailbox,
+  logoutMailbox
+} from "../services/mailboxUserService";
 import {UserMailbox} from "../models/mailbox.model";
+import {Message} from "../models/message.model";
 
 export const MailboxesRouter = Router();
 
@@ -75,9 +83,16 @@ MailboxesRouter.get("/:mailboxid/:folder", async (req: Request, res: Response) =
     return res.status(500).json({message: "Mailbox id or folder cannot be empty"});
   }
 
-  const messages = getMessages(mailboxid, res.locals.user.id, folder)
+  const messages = await getMessages(mailboxid, res.locals.user.id, folder)
 
-  return res.status(200).json(messages)
+  if(messages !== null) {
+    return res.status(200).json(messages)
+
+  } else {
+    return res.status(500).json({message: "Internal server error"})
+
+  }
+
 
 })
 
@@ -95,6 +110,15 @@ MailboxesRouter.get("/:mailboxid", async (req: Request, res: Response) => {
 
   if(mailboxid.trim() === "") {
     return res.status(500).json({message: "Mailbox id cannot be empty"});
+  }
+
+  if(mailboxid === "all") {
+    const messages = await getAllMessages(res.locals.user.id)
+    if(!messages) {
+      return res.status(500).json({message: "Internal server error"})
+    } else {
+      return res.status(200).json(messages)
+    }
   }
 
   const folders = await getFolders(res.locals.user.id, mailboxid)
