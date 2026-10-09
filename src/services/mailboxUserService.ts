@@ -1,6 +1,6 @@
 import {api} from "../api/client.ts";
 import type {Folder, UserMailbox} from "../models/mailbox.model.ts";
-import type {Message} from "../models/message.model.ts";
+import type {Message, MessageDetail} from "../models/message.model.ts";
 
 export async function getMailboxes() {
   const res = await api.get("/mailboxes")
@@ -37,16 +37,15 @@ export async function getMessages(mailbox: string, folder: string = "") {
   }
 }
 
-export async function getAllMessages() {
-  const res = await api.get("/mailboxes/all")
+export async function getMessage(mailbox: string, folder: string, message: number) {
+  const res = await api.get(`/mailboxes/${mailbox}/${folder}/${message}`)
   if(res.status === 200) {
-    const json: Message[] = await res.json()
+    const json: MessageDetail = await res.json()
     return json
   } else {
-    return null
+    return null;
   }
 }
-
 
 export async function addMailbox(email: string, password: string) {
   const res = await api.post("/mailboxes/login", {

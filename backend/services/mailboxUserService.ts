@@ -6,7 +6,7 @@ import {simpleParser, Source} from "mailparser";
 import {MailboxRecord} from "../models/mailbox.model";
 import {ImapFlow} from "imapflow";
 import {env} from "../config/env";
-import {Message} from "../models/message.model";
+import {Message, MessageDetail} from "../models/message.model";
 import {Folder} from "../models/folder.model";
 
 export async function loginMailbox(email: string, password: string, userid: UUID) {
@@ -166,6 +166,69 @@ function getClientFromMailbox(mailbox: MailboxRecord) {
       pass: decrypt(mailbox.password_cipher)
     }
   })
+}
+
+export async function getMessage(userid: string, mailbox: string, folder: string, messageID: number) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length > 0) {
+
+      const mailboxRecord = rows[0];
+      const client = getClientFromMailbox(mailboxRecord)
+
+      await client.connect()
+      const lock = await client.getMailboxLock(folder)
+      try {
+
+        const msg = await client.fetchOne(
+          String(messageID),
+          {uid: true, envelope: true, flags: true, source: true},
+          {uid: true}
+        )
+
+        if(!msg) {
+          return null
+        }
+
+        if(!msg.source) {
+          return null;
+        }
+
+        const parsed = await simpleParser(msg.source)
+
+        const message: MessageDetail = {
+          uid: msg.uid,
+          subject: msg.envelope?.subject,
+          preview: await getPreview(msg.source),
+          from: msg.envelope?.from?.[0],
+          to: msg.envelope?.to ?? [],
+          date: msg.envelope?.date,
+          seen: msg.flags?.has("\\Seen") ?? false,
+          mailboxID: mailbox,
+          body: {
+            text: parsed.text,
+            html: parsed.html
+          },
+          cc: msg.envelope?.cc ?? [],
+          attachments: parsed.attachments
+        }
+        await client.messageFlagsAdd(String(messageID), ["\\Seen"], { uid: true });
+        return message;
+      } finally {
+        lock.release();
+        await client.logout().catch(() => {})
+      }
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
 }
 
 function getClientFromCredentials(user: string, pass: string) {

@@ -9,7 +9,24 @@ export interface Message {
   mailboxID: string
 }
 
+export interface MessageDetail extends Message {
+  body: MessageBody,
+  cc: MessageAddressObject[]
+  attachments: AttachmentInfo[]
+}
+
 export interface MessageAddressObject {
   name?: string | undefined
   address?: string | undefined
+}
+
+export interface MessageBody {
+  text?: string;
+  html: string | boolean;
+}
+
+export interface AttachmentInfo {
+  filename?: string
+  contentType: string
+  size: number
 }

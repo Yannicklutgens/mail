@@ -11,3 +11,20 @@ export interface Message {
   seen: boolean,
   mailboxID: string
 }
+
+export interface MessageDetail extends Message {
+  body: MessageBody,
+  cc: MessageAddressObject[]
+  attachments: AttachmentInfo[]
+}
+
+export interface MessageBody {
+  text?: string;
+  html: string | boolean;
+}
+
+export interface AttachmentInfo {
+  filename?: string
+  contentType: string
+  size: number
+}

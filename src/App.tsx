@@ -21,6 +21,7 @@ import RequireRole from "./components/RequireRole.tsx";
 import {Role} from "./models/user.model.ts";
 import RegistrationPage from "./pages/RegistrationPage.tsx";
 import MailboxFolderPage from "./pages/MailboxFolderPage.tsx";
+import ViewMessagePage from "./pages/viewMessage/ViewMessagePage.tsx";
 
 export default function App() {
 
@@ -32,6 +33,7 @@ export default function App() {
         <Route element={<RequireRole role={Role.USER} />}>
           <Route element={<UserLayout />}>
             <Route path="/mail/:mailbox/:folder" element={<MailboxFolderPage />} />
+            <Route path="/mail/:mailbox/:folder/:messageid" element={<ViewMessagePage />} />
             <Route path="/mail" element={<MailboxFolderPage />} />
             <Route path="/mail/all" element={<MailboxFolderPage all={true} />} />
             {/*<Route path="/sent" element={<SentPage />} />*/}
