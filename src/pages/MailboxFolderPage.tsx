@@ -1,4 +1,4 @@
-import {List, ListItem, PageHeader, TableWrap} from "@jannes64/ui";
+import {Button, List, ListItem, PageHeader, Select, TableWrap} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import type {Message} from "../models/message.model.ts";
@@ -11,6 +11,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
   const folder = all ? "INBOX" : params.folder
 
   const [messages, setMessages] = useState<Message[] | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -36,20 +37,35 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
         <p className="error-text">Messages failed to load</p>
       ):(
         <TableWrap>
-          <List>
+          <List
+            selectable
+            selected={selected}
+            onSelectedChange={values => setSelected(values as string[])}
+            header={
+            <>
+              <Select>
+                <option>All</option>
+                <option>Unread</option>
+              </Select>
+              <Button icon="mail-open" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
+              <Button icon="trash" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
+            </>
+            }
+          >
             {messages.map(message => (
               <ListItem
+                value={message.mailboxID + "-" + message.uid}
                 to={"/mail/mailbox/folder/" + message.uid}
                 title={folder === "Sent" ? message.to?.map(a => a.name || a.address).join(", ") : message.from?.name}
                 meta={
-                  <div>
-                    <p className="muted">{toTime(message.date)}</p>
-                    {/*<Button>Delete</Button>*/}
-                  </div>
+                  <p className="muted">{toTime(message.date)}</p>
                 }
-                active={!message.seen}
+                trailing={<>
+                  <Button icon="trash" iconType="outline" borderless />
+                </>}
+                emphasized={!message.seen}
                 description={
-                  <p><strong>{message.subject}</strong> Preview coming later</p>
+                  <p><strong>{message.subject} • </strong>{message.preview}</p>
                 }
               />
 

@@ -2,6 +2,7 @@ import {getConnection} from "../db/database";
 import {mailserver} from "../mailserver/api";
 import {randomUUID, UUID} from "node:crypto";
 import {decrypt, encrypt} from "../utils/hash";
+import {simpleParser, Source} from "mailparser";
 import {MailboxRecord} from "../models/mailbox.model";
 import {ImapFlow} from "imapflow";
 import {env} from "../config/env";
@@ -64,10 +65,11 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
         const total = client.mailbox ? client.mailbox.exists : 0;
         if (total > 0) {
           const from = Math.max(1, total - 49);
-          for await (const msg of client.fetch(`${from}:*`, {uid: true, envelope: true, flags: true})) {
+          for await (const msg of client.fetch(`${from}:*`, {uid: true, envelope: true, flags: true, source: { start: 0, maxLength: 8192 }, })) {
             messages.push({
               uid: msg.uid,
               subject: msg.envelope?.subject,
+              preview: await getPreview(msg.source),
               from: msg.envelope?.from?.[0],
               to: msg.envelope?.to ?? [],
               date: msg.envelope?.date,
@@ -183,4 +185,16 @@ function toTime(date: string | Date | undefined) {
   if (!date) return 0                      // no date → treated as oldest
   const t = new Date(date).getTime()
   return Number.isNaN(t) ? 0 : t           // unparseable string → also oldest
+}
+
+async function getPreview(source: Source | undefined) {
+  if (!source) {
+    return ""
+  }
+  let parsed = await simpleParser(source)
+  let text = parsed.text;
+  if (!text && parsed.html) {
+    text = parsed.html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ');
+  }
+  return (text || '').replace(/\s+/g, ' ').trim().slice(0, 150);
 }
