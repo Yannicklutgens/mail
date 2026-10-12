@@ -56,7 +56,9 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
               <ListItem
                 value={message.mailboxID + "-" + message.uid}
                 to={`/mail/${message.mailboxID}/${folder}/${message.uid}`}
-                title={folder === "Sent" ? message.to?.map(a => a.name || a.address).join(", ") : message.from?.name}
+                title={folder === "Sent"
+                  ? message.to?.map(a => a.name?.trim() || a.address).join(", ")
+                  : message.from?.name?.trim() || message.from?.address}
                 meta={
                   <p className="muted">{toTime(message.date)}</p>
                 }
