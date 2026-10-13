@@ -1,4 +1,4 @@
-import {Button, List, ListItem, PageHeader, Select, TableWrap} from "@jannes64/ui";
+import {Button, List, ListItem, PageHeader, Panel, Select} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import type {Message} from "../models/message.model.ts";
@@ -15,13 +15,17 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    loadMessages()
+  }, [mailbox, folder])
+
+  async function loadMessages() {
     if (!mailbox || !folder) return
     setLoading(true)
     getMessages(mailbox, folder).then(messages => {
       setMessages(messages)
       setLoading(false)
     })
-  }, [mailbox, folder])
+  }
 
   if (!mailbox || !folder) return <Navigate to="/mail/all" replace />
 
@@ -30,53 +34,52 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
     <PageHeader
       title={folder}
     />
-    {loading ? (
-    <p className="muted">Loading Messages</p>
-    ) :
-      messages === null ? (
-        <p className="error-text">Messages failed to load</p>
-      ):(
-        <TableWrap>
-          <List
-            selectable
-            selected={selected}
-            onSelectedChange={values => setSelected(values as string[])}
-            header={
-            <>
-              <Select>
-                <option>All</option>
-                <option>Unread</option>
-              </Select>
-              <Button icon="mail-open" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
-              <Button icon="trash" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
-            </>
-            }
-          >
-            {messages.map(message => (
-              <ListItem
-                value={message.mailboxID + "-" + message.uid}
-                to={`/mail/${message.mailboxID}/${folder}/${message.uid}`}
-                title={folder === "Sent"
-                  ? message.to?.map(a => a.name?.trim() || a.address).join(", ")
-                  : message.from?.name?.trim() || message.from?.address}
-                meta={
-                  <p className="muted">{toTime(message.date)}</p>
-                }
-                trailing={<>
-                  <Button icon="trash" iconType="outline" borderless />
-                </>}
-                emphasized={!message.seen}
-                description={
-                  <p><strong>{message.subject} • </strong>{message.preview}</p>
-                }
-              />
 
-            ))}
+      <Panel>
+        <List
+          selectable
+          selected={selected}
+          onSelectedChange={values => setSelected(values as string[])}
+          header={
+          <>
+            <Select>
+              <option>All</option>
+              <option>Unread</option>
+            </Select>
+            <Button icon="mail-open" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
+            <Button icon="trash" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
+            <Button icon="refresh" iconType="outline" borderless onClick={() => loadMessages()} />
+          </>
+          }
+        >
+          {loading ? (
+            <p className="muted">Loading Messages</p>
+          ) : messages === null ? (
+              <p className="error-text">Messages failed to load</p>
+          ):( messages.map(message => (
+            <ListItem
+              value={message.mailboxID + "-" + message.uid}
+              to={`/mail/${message.mailboxID}/${folder}/${message.uid}`}
+              title={folder === "Sent"
+                ? message.to?.map(a => a.name?.trim() || a.address).join(", ")
+                : message.from?.name?.trim() || message.from?.address}
+              meta={
+                <p className="muted">{toTime(message.date)}</p>
+              }
+              trailing={<>
+                <Button icon={message.seen ? "mail-unread" : "mail-open"} iconType="outline" borderless />
+                <Button icon="trash" iconType="outline" borderless />
+              </>}
+              emphasized={!message.seen}
+              description={
+                <p><strong>{message.subject} • </strong>{message.preview}</p>
+              }
+            />
+          )))}
+        </List>
+      </Panel>
 
-          </List>
-        </TableWrap>
-      )
-    }
+
   </div>
   )
 }

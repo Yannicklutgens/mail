@@ -1,4 +1,4 @@
-import {Button, PageHeader, TableWrap} from "@jannes64/ui";
+import {Button, PageHeader, Panel} from "@jannes64/ui";
 import {useEffect, useState} from "react";
 import type {UserMailbox} from "../../models/mailbox.model.ts";
 import {getMailboxes} from "../../services/mailboxUserService.ts";
@@ -33,7 +33,7 @@ export default function SettingsPage() {
         >Add mailbox</Button>
       }
     />
-    <TableWrap>
+    <Panel>
       <table>
         <thead>
         <tr>
@@ -50,7 +50,7 @@ export default function SettingsPage() {
         ))}
         </tbody>
       </table>
-    </TableWrap>
+    </Panel>
     {showAddMailboxModal && (
       <AddMailboxModal onSave={() => load()} onClose={() => setShowAddMailboxModal(false)} />
     )}

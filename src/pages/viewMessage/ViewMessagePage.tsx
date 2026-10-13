@@ -1,5 +1,5 @@
-import {PageHeader} from "@jannes64/ui";
-import {useParams} from "react-router-dom";
+import {Button, PageHeader, Panel} from "@jannes64/ui";
+import {useNavigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import {getMessage} from "../../services/mailboxUserService.ts";
 import type {MessageDetail} from "../../models/message.model.ts";
@@ -13,6 +13,8 @@ export default function ViewMessagePage() {
 
   const [message, setMessage] = useState<MessageDetail | null>(null)
   const [loading, setLoading] = useState(true)
+
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (!mailbox || !folder || ! messageid) {
@@ -37,7 +39,19 @@ export default function ViewMessagePage() {
     ) : !message ? (
       <p>Message error</p>
     ) : (
-      <MessageBody html={message.body.html} text={message.body.text} />
+    <>
+      <Panel
+        headerStart={
+          <>
+            <Button icon="arrow-back" iconType="outline" borderless onClick={() => navigate("/mail/" + mailbox + "/" + folder)}/>
+            <Button icon={message.seen ? "mail-unread" : "mail-open"} iconType="outline" borderless />
+          </>
+        }
+        flush
+      >
+        <MessageBody html={message.body.html} text={message.body.text}/>
+      </Panel>
+    </>
 
     )}
   </>)
