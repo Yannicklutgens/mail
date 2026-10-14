@@ -1,4 +1,4 @@
-import {Button, PageHeader, Panel} from "@jannes64/ui";
+import {Avatar, Button, Panel} from "@jannes64/ui";
 import {useNavigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import {getMessage} from "../../services/mailboxUserService.ts";
@@ -33,7 +33,6 @@ export default function ViewMessagePage() {
   }, [mailbox, folder])
 
   return (<>
-    <PageHeader title={message?.subject} />
     {loading ? (
     <p>Loading message</p>
     ) : !message ? (
@@ -47,9 +46,23 @@ export default function ViewMessagePage() {
             <Button icon={message.seen ? "mail-unread" : "mail-open"} iconType="outline" borderless />
           </>
         }
-        flush
+        footerStart={
+        <>
+          <Button icon="return-down-back" iconType="outline">Reply</Button>
+          <Button icon="return-up-forward" iconType="outline">Forward</Button>
+        </>
+        }
+        bodyTheme="light"
       >
-        <MessageBody html={message.body.html} text={message.body.text}/>
+        <h1 className="avatar-indent">{message?.subject}</h1>
+        <Avatar
+          mainline={message.from?.name?.trim() || message.from?.address}
+          subline={"to: " + message.to?.map(a => a.name?.trim() || a.address).join(", ")}
+        />
+        <div className="avatar-indent" style={{marginTop: 12}}>
+          <MessageBody html={message.body.html} text={message.body.text}/>
+
+        </div>
       </Panel>
     </>
 

@@ -55,7 +55,7 @@ export default function MessageBody({html, text}: {html?: string | boolean; text
     <base target="_blank">
     <style>
       html, body { margin: 0; overflow: hidden; }
-      body { padding: 16px; background: #fff; color: #000;
+      body { background: #fff; color: #000;
              font-family: system-ui, sans-serif; overflow-wrap: anywhere; }
       img { max-width: 100%; height: auto; }
       table { max-width: 100% !important; }
