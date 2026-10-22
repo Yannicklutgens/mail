@@ -59,8 +59,13 @@ Base URL: `http://localhost:3000`. All bodies are JSON.
 
 | Method | Path | Params / Body | Response |
 |---|---|---|---|
-| POST | `/mailboxes/login` | body: `email` (valid email), `password` | `{ message }` |
-| POST | `/mailboxes/logout` | body: `email` (valid email) | `{ message }` |
+| GET | `/mailboxes` | – | `UserMailbox[]` |
+| POST | `/mailboxes/login` | body: `email` (valid email), `password` | checks the IMAP login, saves the mailbox, then `{ message }` |
+| POST | `/mailboxes/logout` | body: `email` (valid email) | removes the mailbox, then `{ message }` |
+| GET | `/mailboxes/all` | – | `Message[]`, the newest 50 inbox messages across all your mailboxes |
+| GET | `/mailboxes/:mailboxid` | param: `mailboxid` | `Folder[]` |
+| GET | `/mailboxes/:mailboxid/:folder` | params: `mailboxid`, `folder` (folder path, e.g. `INBOX`) | `Message[]`, the newest 50 messages, newest first |
+| GET | `/mailboxes/:mailboxid/:folder/:message` | params: `mailboxid`, `folder`, `message` (message UID) | `MessageDetail`, and marks the message as seen |
 
 ### Admin — users — `/admin/users` 🔒 role `admin`
 | Method | Path | Params / Body | Response |
@@ -83,3 +88,23 @@ Base URL: `http://localhost:3000`. All bodies are JSON.
 
 ### `User` object
 `{ id: UUID, username: string, role: "user" | "admin", created_at: Date }`
+
+### `UserMailbox` object
+`{ id: UUID, email: string }`
+
+### `Folder` object
+`{ path: string, name: string, specialUse?: string, parentPath: string, selectable: boolean, messages: number, unseen: number }`
+
+### `Message` object
+`{ uid: number, subject?: string, preview: string, from?: Address, to: Address[], date?: string | Date, seen: boolean, mailboxID: string }`
+
+`preview` holds up to 150 characters of the message's plain text.
+
+### `MessageDetail` object
+`Message` plus `{ body: { text?: string, html: string | false }, cc: Address[], attachments: Attachment[] }`
+
+### `Address` object
+`{ name?: string, address?: string }`, the imapflow `MessageAddressObject`.
+
+### `Attachment` object
+`{ filename?: string, contentType: string, size: number }`
