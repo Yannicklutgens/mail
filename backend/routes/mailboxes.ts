@@ -13,6 +13,7 @@ import {
 } from "../services/mailboxUserService";
 import {UserMailbox} from "../models/mailbox.model";
 import {Message} from "../models/message.model";
+import {MessagesHandler} from "./messages";
 
 export const MailboxesRouter = Router();
 
@@ -93,36 +94,7 @@ MailboxesRouter.get("/:mailboxid/:folder", async (req: Request, res: Response) =
   }
 })
 
-MailboxesRouter.get("/:mailboxid/:folder/:message", async (req: Request, res: Response) => {
-  const {mailboxid, folder, message} = req.params;
-
-  if(!mailboxid || !folder || !message) {
-    return res.status(500).json({message: "Mailbox id, folder or message cannot be empty"});
-  }
-
-  if(typeof mailboxid !== "string" || typeof folder !== "string" || typeof message !== "string") {
-    return res.status(500).json({message: "Invalid mailbox id or folder"});
-  }
-
-  if(isNaN(parseInt(message))) {
-    return res.status(500).json({message: "Invalid message"})
-  }
-
-  const messageID = parseInt(message)
-
-  if(mailboxid.trim() === "" || folder.trim() === "") {
-    return res.status(500).json({message: "Mailbox id or folder cannot be empty"});
-  }
-
-  const messageDetail = await getMessage(res.locals.user.id, mailboxid, folder, messageID)
-
-  if(messageDetail !== null) {
-    return res.status(200).json(messageDetail)
-
-  } else {
-    return res.status(500).json({message: "Internal server error"})
-  }
-})
+MailboxesRouter.use("/:mailboxid/:folder/:message", MessagesHandler);
 
 MailboxesRouter.get("/:mailboxid", async (req: Request, res: Response) => {
   const {mailboxid} = req.params;

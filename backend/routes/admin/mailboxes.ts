@@ -8,7 +8,7 @@ import {
 } from "../../services/mailboxAdminService";
 import {isValidDomain, isValidEmail, isValidUsername} from "../../utils/validation";
 
-export const MailboxesHandler = Router()
+export const AdminMailboxesHandler = Router()
 
 // GET: / -> return all mail accounts
 // POST: / -> create mail account
@@ -17,13 +17,13 @@ export const MailboxesHandler = Router()
 // POST: /login -> test login credentials
 // POST: /domains -> returns dkim record for new domain
 
-MailboxesHandler.get("/", async (req: Request, res: Response) => {
+AdminMailboxesHandler.get("/", async (req: Request, res: Response) => {
   const mailboxes = await getMailboxes()
   if(mailboxes === null) return res.status(500).json({message: "Internal server error"})
   return res.status(200).json({mailboxes})
 })
 
-MailboxesHandler.post("/", async (req: Request, res: Response) => {
+AdminMailboxesHandler.post("/", async (req: Request, res: Response) => {
 
   let {username, password, domain} = req.body;
 
@@ -58,7 +58,7 @@ MailboxesHandler.post("/", async (req: Request, res: Response) => {
   }
 })
 
-MailboxesHandler.post("/domains", async (req: Request, res: Response) => {
+AdminMailboxesHandler.post("/domains", async (req: Request, res: Response) => {
 
   let {domain} = req.body;
 
@@ -85,7 +85,7 @@ MailboxesHandler.post("/domains", async (req: Request, res: Response) => {
   }
 })
 
-MailboxesHandler.get("/domains", async (req: Request, res: Response) => {
+AdminMailboxesHandler.get("/domains", async (req: Request, res: Response) => {
   const domains = await getDomains()
 
   if(domains !== null) {
@@ -95,7 +95,7 @@ MailboxesHandler.get("/domains", async (req: Request, res: Response) => {
   }
 })
 
-MailboxesHandler.put("/", async (req: Request, res: Response) => {
+AdminMailboxesHandler.put("/", async (req: Request, res: Response) => {
   const {email} = req.query;
   const {password} = req.body;
 
@@ -120,7 +120,7 @@ MailboxesHandler.put("/", async (req: Request, res: Response) => {
   }
 })
 
-MailboxesHandler.delete("/", async (req: Request, res: Response) => {
+AdminMailboxesHandler.delete("/", async (req: Request, res: Response) => {
   const {email} = req.query;
 
   if(!email) {
