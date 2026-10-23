@@ -47,6 +47,11 @@ export async function getMessage(mailbox: string, folder: string, message: numbe
   }
 }
 
+export async function deleteMessage(mailbox: string, folder: string, message: number) {
+  const res = await api.delete(`/mailboxes/${mailbox}/${folder}/${message}`)
+  return res.status === 200
+}
+
 export async function addMailbox(email: string, password: string) {
   const res = await api.post("/mailboxes/login", {
     email, password

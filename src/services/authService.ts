@@ -80,9 +80,9 @@ export async function register(token: string, username: string, password: string
 
 }
 
-let bootstrapPromise: Promise<void> | null = null;
+let bootstrapPromise: Promise<boolean> | null = null;
 
-export function bootstrap(): Promise<void> {
+export function bootstrap(): Promise<boolean> {
   if (!bootstrapPromise) {
     bootstrapPromise = (async () => {
       const res = await api.post("/auth/me");
@@ -91,9 +91,11 @@ export function bootstrap(): Promise<void> {
         access_token = data.access_token;
         console.log(access_token)
         setState({ user: data.user, status: "authenticated" });
+        return true;
       } else {
         access_token = null;
         setState({ user: null, status: "unauthenticated" });
+        return false;
       }
     })().finally(() => {
       bootstrapPromise = null;

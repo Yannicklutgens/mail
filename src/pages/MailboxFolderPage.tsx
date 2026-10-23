@@ -2,7 +2,7 @@ import {Button, List, ListItem, PageHeader, Panel, Select} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import type {Message} from "../models/message.model.ts";
-import {getMessages, toTime} from "../services/mailboxUserService.ts";
+import {deleteMessage, getMessages, toTime} from "../services/mailboxUserService.ts";
 
 export default function MailboxFolderPage({all}:{all?: boolean}) {
 
@@ -25,6 +25,13 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
       setMessages(messages)
       setLoading(false)
     })
+  }
+
+  async function sendDeleteMessage(mailbox: string, folder: string, messageID: number) {
+    if(await deleteMessage(mailbox, folder, messageID)) {
+      setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
+      // loadMessages()
+    }
   }
 
   if (!mailbox || !folder) return <Navigate to="/mail/all" replace />
@@ -68,7 +75,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
             }
             trailing={<>
               <Button icon={message.seen ? "mail-unread" : "mail-open"} iconType="outline" borderless />
-              <Button icon="trash" iconType="outline" borderless />
+              <Button icon="trash" iconType="outline" borderless onClick={() => sendDeleteMessage(message.mailboxID, folder, message.uid)}/>
             </>}
             emphasized={!message.seen}
             description={
