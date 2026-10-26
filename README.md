@@ -64,8 +64,9 @@ Base URL: `http://localhost:3000`. All bodies are JSON.
 | POST | `/mailboxes/logout` | body: `email` (valid email) | removes the mailbox, then `{ message }` |
 | GET | `/mailboxes/all` | – | `Message[]`, the newest 50 inbox messages across all your mailboxes |
 | GET | `/mailboxes/:mailboxid` | param: `mailboxid` | `Folder[]` |
-| GET | `/mailboxes/:mailboxid/:folder` | params: `mailboxid`, `folder` (folder path, e.g. `INBOX`) | `Message[]`, the newest 50 messages, newest first |
-| GET | `/mailboxes/:mailboxid/:folder/:message` | params: `mailboxid`, `folder`, `message` (message UID) | `MessageDetail`, and marks the message as seen |
+| GET | `/mailboxes/:mailboxid/:folder/messages` | params: `mailboxid`, `folder` (folder path, e.g. `INBOX`) | `Message[]`, the newest 50 messages, newest first |
+| GET | `/mailboxes/:mailboxid/:folder/messages/:message` | params: `mailboxid`, `folder`, `message` (message UID) | `MessageDetail`, and marks the message as seen |
+| DELETE | `/mailboxes/:mailboxid/:folder/messages/:message` | params: `mailboxid`, `folder`, `message` (message UID) | deletes the message, then `MessageDetail` of the deleted message |
 
 ### Admin — users — `/admin/users` 🔒 role `admin`
 | Method | Path | Params / Body | Response |

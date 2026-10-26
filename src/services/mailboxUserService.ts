@@ -27,7 +27,7 @@ export async function getMessages(mailbox: string, folder: string = "") {
   if(mailbox === "all") {
     res = await api.get("/mailboxes/all")
   } else {
-    res = await api.get("/mailboxes/" + mailbox + "/" + folder)
+    res = await api.get("/mailboxes/" + mailbox + "/" + folder + "/messages")
   }
   if(res.status === 200) {
     const json: Message[] = await res.json()
@@ -38,7 +38,7 @@ export async function getMessages(mailbox: string, folder: string = "") {
 }
 
 export async function getMessage(mailbox: string, folder: string, message: number) {
-  const res = await api.get(`/mailboxes/${mailbox}/${folder}/${message}`)
+  const res = await api.get(`/mailboxes/${mailbox}/${folder}/messages/${message}`)
   if(res.status === 200) {
     const json: MessageDetail = await res.json()
     return json
@@ -48,7 +48,7 @@ export async function getMessage(mailbox: string, folder: string, message: numbe
 }
 
 export async function deleteMessage(mailbox: string, folder: string, message: number) {
-  const res = await api.delete(`/mailboxes/${mailbox}/${folder}/${message}`)
+  const res = await api.delete(`/mailboxes/${mailbox}/${folder}/messages/${message}`)
   return res.status === 200
 }
 

@@ -3,7 +3,7 @@ import {deleteMessage, getMessage} from "../../services/mailboxUserService";
 
 export const MessagesHandler = Router({mergeParams: true});
 
-// /:mailboxid/:folder/:message
+// /:mailboxid/:folder/messages/:message
 
 MessagesHandler.get("/", async (req: Request, res: Response) => {
   const {mailboxid, folder, message} = req.params;

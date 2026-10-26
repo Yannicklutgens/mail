@@ -69,7 +69,7 @@ MailboxesRouter.post("/logout", async (req: Request, res: Response) => {
   }
 })
 
-MailboxesRouter.get("/:mailboxid/:folder", async (req: Request, res: Response) => {
+MailboxesRouter.get("/:mailboxid/:folder/messages", async (req: Request, res: Response) => {
   const {mailboxid, folder} = req.params;
 
   if(!mailboxid || !folder) {
@@ -94,7 +94,7 @@ MailboxesRouter.get("/:mailboxid/:folder", async (req: Request, res: Response) =
   }
 })
 
-MailboxesRouter.use("/:mailboxid/:folder/:message", MessagesHandler);
+MailboxesRouter.use("/:mailboxid/:folder/messages/:message", MessagesHandler);
 
 MailboxesRouter.get("/:mailboxid", async (req: Request, res: Response) => {
   const {mailboxid} = req.params;
