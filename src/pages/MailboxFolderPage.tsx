@@ -2,7 +2,7 @@ import {Button, List, ListItem, PageHeader, Panel, Select} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import type {Message} from "../models/message.model.ts";
-import {deleteMessage, getMessages, toTime} from "../services/mailboxUserService.ts";
+import {deleteMessage, getMessages, readMessage, toTime, unreadMessage} from "../services/mailboxUserService.ts";
 
 export default function MailboxFolderPage({all}:{all?: boolean}) {
 
@@ -30,7 +30,29 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
   async function sendDeleteMessage(mailbox: string, folder: string, messageID: number) {
     if(await deleteMessage(mailbox, folder, messageID)) {
       setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
-      // loadMessages()
+    }
+  }
+
+  function setSeen(mailbox: string, messageID: number, seen: boolean) {
+    setMessages(prev => prev?.map(m =>
+    m.mailboxID === mailbox && m.uid === messageID ? {...m, seen} : m
+    ) ?? null)
+  }
+
+  async function sendReadMessage(mailbox: string, folder: string, messageID: number) {
+    setSeen(mailbox, messageID, true)
+    if(!await readMessage(mailbox, folder, messageID)) {
+      setSeen(mailbox, messageID, false)
+      // setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
+    }
+  }
+
+
+  async function sendUnreadMessage(mailbox: string, folder: string, messageID: number) {
+    setSeen(mailbox, messageID, false)
+    if(!await unreadMessage(mailbox, folder, messageID)) {
+      setSeen(mailbox, messageID, true)
+      // setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
     }
   }
 
@@ -74,7 +96,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
               <p className="muted">{toTime(message.date)}</p>
             }
             trailing={<>
-              <Button icon={message.seen ? "mail-unread" : "mail-open"} iconType="outline" borderless />
+              <Button icon={message.seen ? "mail-unread" : "mail-open"} onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)} iconType="outline" borderless />
               <Button icon="trash" iconType="outline" borderless onClick={() => sendDeleteMessage(message.mailboxID, folder, message.uid)}/>
             </>}
             emphasized={!message.seen}

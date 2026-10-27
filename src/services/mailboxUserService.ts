@@ -52,6 +52,20 @@ export async function deleteMessage(mailbox: string, folder: string, message: nu
   return res.status === 200
 }
 
+export async function readMessage(mailbox: string, folder: string, message: number) {
+  const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, {
+    action: "read"
+  })
+  return res.status === 200
+}
+
+export async function unreadMessage(mailbox: string, folder: string, message: number) {
+  const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, {
+    action: "unread"
+  })
+  return res.status === 200
+}
+
 export async function addMailbox(email: string, password: string) {
   const res = await api.post("/mailboxes/login", {
     email, password

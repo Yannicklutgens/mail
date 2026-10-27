@@ -216,7 +216,6 @@ export async function getMessage(userid: string, mailbox: string, folder: string
           cc: msg.envelope?.cc ?? [],
           attachments: parsed.attachments
         }
-        await client.messageFlagsAdd(String(messageID), ["\\Seen"], { uid: true });
         return message;
       } finally {
         lock.release();
@@ -247,6 +246,64 @@ export async function deleteMessage(userid: string, mailbox: string, folder: str
       const lock = await client.getMailboxLock(folder)
       try {
         await client.messageDelete([messageIDs].flat().join(","), {uid: true})
+      } finally {
+        lock.release();
+        await client.logout().catch(() => {})
+      }
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+export async function markMessageRead(userid: string, mailbox: string, folder: string, messageIDs: number | number[]) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length > 0) {
+
+      const mailboxRecord = rows[0];
+      const client = getClientFromMailbox(mailboxRecord)
+
+      await client.connect()
+      const lock = await client.getMailboxLock(folder)
+      try {
+        await client.messageFlagsAdd([messageIDs].flat().join(","), ["\\Seen"], {uid: true})
+      } finally {
+        lock.release();
+        await client.logout().catch(() => {})
+      }
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+export async function markMessageUnread(userid: string, mailbox: string, folder: string, messageIDs: number | number[]) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length > 0) {
+
+      const mailboxRecord = rows[0];
+      const client = getClientFromMailbox(mailboxRecord)
+
+      await client.connect()
+      const lock = await client.getMailboxLock(folder)
+      try {
+        await client.messageFlagsRemove([messageIDs].flat().join(","), ["\\Seen"], {uid: true})
       } finally {
         lock.release();
         await client.logout().catch(() => {})
