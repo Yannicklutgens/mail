@@ -9,17 +9,17 @@ import {
 import { User } from "../models/user.model";
 import { env } from "../config/env";
 import { RegistrationRouter } from "./registration";
+import { validateRequest } from "../utils/validation";
 
 export const AuthRouter = Router();
 
 AuthRouter.use("/registration", RegistrationRouter);
 
 AuthRouter.post("/me", async (req: Request, res: Response) => {
-    const { refresh_token } = req.cookies;
-    if (!refresh_token) {
-        return res.status(401).json({ message: "No refresh token" })
-    }
-    const verified_row = await verifyRefreshToken(refresh_token)
+    const { data, error } = validateRequest({ refresh_token: "string" }, req.cookies);
+    if (error !== undefined) return res.status(401).json({ message: "No refresh token" });
+
+    const verified_row = await verifyRefreshToken(data.refresh_token)
     if(verified_row !== null) {
         const user: User = {
             id: verified_row.user.id,
@@ -47,16 +47,11 @@ AuthRouter.post("/me", async (req: Request, res: Response) => {
 });
 
 AuthRouter.post("/login", async (req: Request, res: Response) => {
-    const { username, password } = req.body;
-
-    if (!username || !password) {
-        return res.status(500).json({
-            message: "Username or password cannot be empty",
-        });
-    }
+    const { data, error } = validateRequest({ username: "string", password: "password" }, req.body);
+    if (error !== undefined) return res.status(400).json({ message: `Invalid ${error}` });
 
     try {
-        const dbUser = await login(username,password);
+        const dbUser = await login(data.username, data.password);
         if (dbUser !== null) {
             const refresh_token = generateRefreshToken(dbUser)
             const access_token = generateAccessToken(dbUser);
@@ -87,11 +82,10 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
 });
 
 AuthRouter.post("/logout", async (req: Request, res: Response) => {
-    const { refresh_token } = req.cookies;
-    if (!refresh_token) {
-        return res.status(401).json({ message: "No refresh token" })
-    }
-    if(await invalidateRefreshToken(refresh_token)) {
+    const { data, error } = validateRequest({ refresh_token: "string" }, req.cookies);
+    if (error !== undefined) return res.status(401).json({ message: "No refresh token" });
+
+    if(await invalidateRefreshToken(data.refresh_token)) {
         res.clearCookie("refresh_token", {
             httpOnly: true,
             secure: env.isProduction,

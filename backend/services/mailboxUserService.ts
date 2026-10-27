@@ -231,7 +231,7 @@ export async function getMessage(userid: string, mailbox: string, folder: string
   }
 }
 
-export async function deleteMessage(userid: string, mailbox: string, folder: string, messageID: number) {
+export async function deleteMessage(userid: string, mailbox: string, folder: string, messageIDs: number | number[]) {
   try {
     const connection = getConnection()
     const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
@@ -246,7 +246,7 @@ export async function deleteMessage(userid: string, mailbox: string, folder: str
       await client.connect()
       const lock = await client.getMailboxLock(folder)
       try {
-        await client.messageDelete(String(messageID), {uid: true})
+        await client.messageDelete([messageIDs].flat().join(","), {uid: true})
       } finally {
         lock.release();
         await client.logout().catch(() => {})

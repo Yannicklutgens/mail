@@ -1,32 +1,35 @@
 import {Request, Response, Router} from "express";
 import {deleteMessage, getMessage} from "../../services/mailboxUserService";
+import {validateRequest} from "../../utils/validation";
 
 export const MessagesHandler = Router({mergeParams: true});
 
-// /:mailboxid/:folder/messages/:message
+// /:mailboxid/:folder/messages/
 
-MessagesHandler.get("/", async (req: Request, res: Response) => {
-  const {mailboxid, folder, message} = req.params;
+interface FolderInput { mailboxid: string; folder: string }
+interface BatchInput extends FolderInput { action: "delete"; ids: number[] }
+MessagesHandler.post("/batch", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<BatchInput>({
+    mailboxid: "uuid",
+    folder: "string",
+    action: (v: any) => ["delete"].includes(v),
+    ids: "number[]"
+  }, {...req.body, ...req.params});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  if(!mailboxid || !folder || !message) {
-    return res.status(500).json({message: "Mailbox id, folder or message cannot be empty"});
+  switch (data.action) {
+    case "delete":
+      await deleteMessage(res.locals.user.id, data.mailboxid, data.folder, data.ids)
+      return res.status(200).json({deleted: data.ids})
   }
+})
 
-  if(typeof mailboxid !== "string" || typeof folder !== "string" || typeof message !== "string") {
-    return res.status(500).json({message: "Invalid mailbox id or folder"});
-  }
+interface MessageInput extends FolderInput { message: number }
+MessagesHandler.get("/:message", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<MessageInput>({mailboxid: "uuid", folder: "string", message: "number"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  if(isNaN(parseInt(message))) {
-    return res.status(500).json({message: "Invalid message"})
-  }
-
-  const messageID = parseInt(message)
-
-  if(mailboxid.trim() === "" || folder.trim() === "") {
-    return res.status(500).json({message: "Mailbox id or folder cannot be empty"});
-  }
-
-  const messageDetail = await getMessage(res.locals.user.id, mailboxid, folder, messageID)
+  const messageDetail = await getMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)
 
   if(messageDetail !== null) {
     return res.status(200).json(messageDetail)
@@ -36,31 +39,14 @@ MessagesHandler.get("/", async (req: Request, res: Response) => {
   }
 })
 
-MessagesHandler.delete("/", async (req: Request, res: Response) => {
-  const {mailboxid, folder, message} = req.params;
+MessagesHandler.delete("/:message", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<MessageInput>({mailboxid: "uuid", folder: "string", message: "number"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  if(!mailboxid || !folder || !message) {
-    return res.status(500).json({message: "Mailbox id, folder or message cannot be empty"});
-  }
-
-  if(typeof mailboxid !== "string" || typeof folder !== "string" || typeof message !== "string") {
-    return res.status(500).json({message: "Invalid mailbox id or folder"});
-  }
-
-  if(isNaN(parseInt(message))) {
-    return res.status(500).json({message: "Invalid message"})
-  }
-
-  const messageID = parseInt(message)
-
-  if(mailboxid.trim() === "" || folder.trim() === "") {
-    return res.status(500).json({message: "Mailbox id or folder cannot be empty"});
-  }
-
-  const messageDetail = await getMessage(res.locals.user.id, mailboxid, folder, messageID)
+  const messageDetail = await getMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)
 
   if(messageDetail !== null) {
-    await deleteMessage(res.locals.user.id, mailboxid, folder, messageID)
+    await deleteMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)
     return res.status(200).json(messageDetail)
 
   } else {

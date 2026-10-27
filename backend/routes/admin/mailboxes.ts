@@ -6,7 +6,7 @@ import {
   getMailboxes,
   updateMailbox
 } from "../../services/mailboxAdminService";
-import {isValidDomain, isValidEmail, isValidUsername} from "../../utils/validation";
+import {isValidEmail, validateRequest} from "../../utils/validation";
 
 export const AdminMailboxesHandler = Router()
 
@@ -23,31 +23,15 @@ AdminMailboxesHandler.get("/", async (req: Request, res: Response) => {
   return res.status(200).json({mailboxes})
 })
 
+interface CreateMailboxInput { username: string; password: string; domain: string }
 AdminMailboxesHandler.post("/", async (req: Request, res: Response) => {
 
-  let {username, password, domain} = req.body;
-
-  if(!username || !password || !domain) {
-    return res.status(500).json({message: "Username, password or domain cannot be empty"})
-  }
-
-  if(username.trim() === "" || password.trim() === "" || domain.trim() === "") {
-    return res.status(500).json({message: "Username, password or domain cannot be empty"})
-  }
-
-  username = username.toLowerCase()
-  domain = domain.toLowerCase()
-
-  if(!isValidUsername(username)) {
-    return res.status(500).json({message: "Invalid username"})
-  }
-
-  if(!isValidDomain(domain)) {
-    return res.status(500).json({message: "Invalid domain"})
-  }
+  const {data, error} = validateRequest<CreateMailboxInput>({username: "username", password: "password", domain: "domain"}, req.body);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+  const {username, password, domain} = data;
 
   if(!isValidEmail(username + "@" + domain)) {
-    return res.status(500).json({message: "Invalid email"})
+    return res.status(400).json({message: "Invalid email"})
   }
 
   if(await createMailbox(username, password, domain)) {
@@ -60,23 +44,10 @@ AdminMailboxesHandler.post("/", async (req: Request, res: Response) => {
 
 AdminMailboxesHandler.post("/domains", async (req: Request, res: Response) => {
 
-  let {domain} = req.body;
+  const {data, error} = validateRequest({domain: "domain"}, req.body);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  if(!domain) {
-    return res.status(500).json({message: "Username, password or domain cannot be empty"})
-  }
-
-  if(domain.trim() === "") {
-    return res.status(500).json({message: "Username, password or domain cannot be empty"})
-  }
-
-  domain = domain.toLowerCase()
-
-  if(!isValidDomain(domain)) {
-    return res.status(500).json({message: "Invalid domain"})
-  }
-
-  const dkim = await createDomain(domain)
+  const dkim = await createDomain(data.domain)
 
   if(dkim !== null) {
     return res.status(200).json({dkim})
@@ -96,24 +67,10 @@ AdminMailboxesHandler.get("/domains", async (req: Request, res: Response) => {
 })
 
 AdminMailboxesHandler.put("/", async (req: Request, res: Response) => {
-  const {email} = req.query;
-  const {password} = req.body;
+  const {data, error} = validateRequest({email: "email", password: "password"}, {...req.query, ...req.body});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  if(!email || !password) {
-    return res.status(500).json({message: "Email or password cannot be empty"})
-  }
-
-  if(typeof email !== "string") {
-    return res.status(500).json({message: "Invalid email"})
-  }
-
-  const lowerEmail = email.toLowerCase()
-
-  if(!isValidEmail(lowerEmail)) {
-    return res.status(500).json({message: "Invalid email"})
-  }
-
-  if(await updateMailbox(lowerEmail, password)) {
+  if(await updateMailbox(data.email, data.password)) {
     return res.status(200).json({message: "Mailbox has been updated"});
   } else {
     return res.status(500).json({message: "Internal server error"})
@@ -121,23 +78,10 @@ AdminMailboxesHandler.put("/", async (req: Request, res: Response) => {
 })
 
 AdminMailboxesHandler.delete("/", async (req: Request, res: Response) => {
-  const {email} = req.query;
+  const {data, error} = validateRequest({email: "email"}, req.query);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  if(!email) {
-    return res.status(500).json({message: "Email cannot be empty"})
-  }
-
-  if(typeof email !== "string") {
-    return res.status(500).json({message: "Invalid email"})
-  }
-
-  const lowerEmail = email.toLowerCase()
-
-  if(!isValidEmail(lowerEmail)) {
-    return res.status(500).json({message: "Invalid email"})
-  }
-
-  if(await deleteMailbox(lowerEmail)) {
+  if(await deleteMailbox(data.email)) {
     return res.status(200).json({message: "Mailbox has been deleted"});
   } else {
     return res.status(500).json({message: "Internal server error"})

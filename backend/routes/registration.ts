@@ -1,15 +1,15 @@
 import { Router, Request, Response } from "express";
 import {createUser, getUserFromUsername} from "../services/authService";
 import {getRegistration, invalidateRegistrationToken} from "../services/registrationService";
+import {validateRequest} from "../utils/validation";
 
 export const RegistrationRouter = Router();
 
 RegistrationRouter.get("/:token", async (req: Request, res: Response) => {
-    const token = req.params.token as string | null;
-    if(!token) {
-        return res.status(500).json({message: "Internal server error"})
-    }
-    const registrationStatus = await getRegistration(token);
+    const {data, error} = validateRequest({token: "string"}, req.params);
+    if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+    const registrationStatus = await getRegistration(data.token);
     if(registrationStatus == null) {
         return res.status(500).json({message: "Internal server error"})
     } else {
@@ -18,15 +18,12 @@ RegistrationRouter.get("/:token", async (req: Request, res: Response) => {
     }
 })
 
+interface RegisterInput { token: string; username: string; password: string }
 RegistrationRouter.post("/:token", async (req: Request, res: Response) => {
-    const token = req.params.token as string | null;
-    const { username, password } = req.body;
-    if(!token || !username || !password) {
-        return res.status(500).json({message: "Internal server error"})
-    }
-    if(username.trim() == "" || password.trim() == "") {
-        return res.status(500).json({message: "Internal server error"})
-    }
+    const {data, error} = validateRequest<RegisterInput>({token: "string", username: "string", password: "password"}, {...req.body, ...req.params});
+    if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+    const {token, username, password} = data;
+
     const registration = await getRegistration(token);
     if(registration == null) {
         return res.status(500).json({message: "Internal server error"})

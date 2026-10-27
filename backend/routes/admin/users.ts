@@ -5,24 +5,21 @@ import {sendSystemMail} from "../../services/mail/systemMailService";
 import {env} from "../../config/env";
 import {deleteUser, getUserFromID, getUsers, updateUser} from "../../services/userService";
 import {Role, User} from "../../models/user.model";
-import {isUUID} from "../../utils/uuid";
-import {isValidEmail} from "../../utils/validation";
+import {validateRequest} from "../../utils/validation";
+import {UUID} from "node:crypto";
 
 export const UsersHandler = Router()
 
+interface InviteUserInput { email: string; role?: Role }
 UsersHandler.post("/", async (req: Request, res: Response) => {
-  let {email, role} = req.body;
-  if(!email) {
-    return res.status(500).json({message: "Username or email cannot be empty"})
-  }
+  const {data, error} = validateRequest<InviteUserInput>({
+    email: "email",
+    role: (v: any) => v === undefined || Object.values(Role).includes(v)
+  }, req.body);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+  const {email, role} = data;
 
-  if(typeof email !== "string" || !isValidEmail(email.toLowerCase())) {
-    return res.status(500).json({message: "Invalid email"})
-  }
-
-  email = email.toLowerCase()
-
-  const registration_token = await createRegistration(email, role)
+  const registration_token = await createRegistration(email, role ?? Role.USER)
 
   if(registration_token !== null) {
     try {
@@ -47,12 +44,10 @@ UsersHandler.get("/", async (req: Request, res: Response) => {
 })
 
 UsersHandler.get("/:id", async (req: Request, res: Response) => {
-  const {id} = req.params;
-  if(!id || typeof id !== "string" || !isUUID(id)) {
-    return res.status(500).json({message: "Invalid userid"})
-  }
+  const {data, error} = validateRequest<{id: UUID}>({id: "uuid"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  const dbUser = await getUserFromID(id)
+  const dbUser = await getUserFromID(data.id)
   if(dbUser === null) {
     return res.status(404).json({message: "No user with that id"})
   } else {
@@ -66,27 +61,18 @@ UsersHandler.get("/:id", async (req: Request, res: Response) => {
   }
 })
 
+interface UpdateUserInput { id: UUID; username: string; role: Role }
 UsersHandler.patch("/:id", async (req: Request, res: Response) => {
-  const { id } = req.params;
-  if(typeof id !== "string" || !isUUID(id)) {
-    return res.status(500).json({message: "Invalid user id"})
-  }
+  const {data, error} = validateRequest<UpdateUserInput>({
+    id: "uuid",
+    username: "string",
+    role: (v: any) => Object.values(Role).includes(v)
+  }, {...req.body, ...req.params});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+  const {id, username, role} = data;
 
   if(id === res.locals.user.id) {
     return res.status(500).json({message: "You cannot change your own user"})
-  }
-
-  const { username, role } = req.body;
-
-  if(!username || !role) {
-    return res.status(400).json({message: "Username or role cannot be empty"})
-  }
-
-  if((typeof username !== "string" || username.trim() === "")) {
-    return res.status(500).json({message: "Username cannot be empty"})
-  }
-  if(!Object.values(Role).includes(role)) {
-    return res.status(400).json({message: "Invalid role"})
   }
 
   const dbUser = await getUserFromID(id)
@@ -114,10 +100,9 @@ UsersHandler.patch("/:id", async (req: Request, res: Response) => {
 })
 
 UsersHandler.delete("/:id", async (req: Request, res: Response) => {
-  const { id } = req.params;
-  if(typeof id !== "string" || !isUUID(id)) {
-    return res.status(500).json({message: "Invalid user id"})
-  }
+  const {data, error} = validateRequest<{id: UUID}>({id: "uuid"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+  const {id} = data;
 
   if(id === res.locals.user.id) {
     return res.status(500).json({message: "You cannot delete your own user"})

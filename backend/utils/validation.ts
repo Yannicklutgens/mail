@@ -1,3 +1,5 @@
+import {isUUID} from "./uuid";
+
 const USERNAME_RE = /^[a-z](?:[.-]?[a-z0-9])*$/;
 const DOMAIN_RE = /^[^\s@.]+(\.[^\s@.]+)+$/;
 
@@ -12,4 +14,55 @@ export function isValidDomain(value: string): boolean {
 export function isValidEmail(value: string): boolean {
   const parts = value.toLowerCase().split("@");
   return parts.length === 2 && isValidUsername(parts[0]) && isValidDomain(parts[1]);
+}
+
+type Rule = "string" | "password" | "number" | "number[]" | "email" | "username" | "domain" | "uuid"
+  | ((value: any) => boolean);
+
+const stringChecks: Record<string, (value: string) => boolean> = {
+  email: isValidEmail,
+  username: isValidUsername,
+  domain: isValidDomain,
+  uuid: isUUID,
+};
+
+export function validateRequest<T = Record<string, any>>(shape: Record<string, Rule>, input: Record<string, any> | undefined):
+  {data: T; error?: undefined} | {data?: undefined; error: string} {
+  const data: Record<string, any> = {};
+
+  for (const key in shape) {
+    const rule = shape[key];
+    let value = input?.[key];   // req.body is undefined when no body was sent
+
+    if (typeof rule === "function") {
+      if (!rule(value)) return {error: key};
+    }
+
+    if (rule === "string" || (typeof rule === "string" && rule in stringChecks)) {
+      if (typeof value !== "string" || value.trim() === "") return {error: key};
+      value = value.trim();
+      if (rule !== "string") {
+        value = value.toLowerCase();
+        if (!stringChecks[rule](value)) return {error: key};
+      }
+    }
+
+    if (rule === "password") {
+      if (typeof value !== "string" || value.trim() === "") return {error: key};   // check only, don't trim
+    }
+
+    if (rule === "number") {
+      if (typeof value !== "number" && !(typeof value === "string" && /^\d+$/.test(value))) return {error: key};
+      value = Number(value);   // "12" from the URL and 12 from JSON both work
+      if (!Number.isInteger(value) || value <= 0) return {error: key};
+    }
+
+    if (rule === "number[]") {
+      if (!Array.isArray(value) || value.length === 0 || !value.every(n => Number.isInteger(n) && n > 0)) return {error: key};
+    }
+
+    data[key] = value;
+  }
+
+  return {data: data as T};
 }
