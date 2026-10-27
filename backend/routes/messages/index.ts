@@ -7,12 +7,12 @@ export const MessagesHandler = Router({mergeParams: true});
 // /:mailboxid/:folder/messages/
 
 interface FolderInput { mailboxid: string; folder: string }
-interface BatchInput extends FolderInput { action: "delete"; ids: number[] }
+interface BatchInput extends FolderInput { action: string; ids: number[] }
 MessagesHandler.post("/batch", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<BatchInput>({
     mailboxid: "uuid",
     folder: "string",
-    action: (v: any) => ["delete"].includes(v),
+    action: (v: any) => ["delete", "read", "unread"].includes(v),
     ids: "number[]"
   }, {...req.body, ...req.params});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
@@ -21,6 +21,12 @@ MessagesHandler.post("/batch", async (req: Request, res: Response) => {
     case "delete":
       await deleteMessage(res.locals.user.id, data.mailboxid, data.folder, data.ids)
       return res.status(200).json({deleted: data.ids})
+    case "read":
+      await markMessageRead(res.locals.user.id, data.mailboxid, data.folder, data.ids)
+      return res.status(200).json({markedAsRead: data.ids})
+    case "unread":
+      await markMessageUnread(res.locals.user.id, data.mailboxid, data.folder, data.ids)
+      return res.status(200).json({markedAsUnread: data.ids})
   }
 })
 
