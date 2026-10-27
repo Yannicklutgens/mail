@@ -75,9 +75,9 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
             <option>All</option>
             <option>Unread</option>
           </Select>
-          <Button icon="mail-open" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
-          <Button icon="trash" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
-          <Button icon="refresh" iconType="outline" borderless onClick={() => loadMessages()} />
+          <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
+          <Button icon="trash" label="Delete" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
+          <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => loadMessages()} />
         </>
         }
       >
@@ -96,8 +96,8 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
               <p className="muted">{toTime(message.date)}</p>
             }
             trailing={<>
-              <Button icon={message.seen ? "mail-unread" : "mail-open"} onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)} iconType="outline" borderless />
-              <Button icon="trash" iconType="outline" borderless onClick={() => sendDeleteMessage(message.mailboxID, folder, message.uid)}/>
+              <Button icon={message.seen ? "mail-unread" : "mail-open"} label={message.seen ? "Mark as unread" : "Mark as read"} onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)} iconType="outline" borderless />
+              <Button icon="trash" label="Delete" iconType="outline" borderless onClick={() => sendDeleteMessage(message.mailboxID, folder, message.uid)}/>
             </>}
             emphasized={!message.seen}
             description={

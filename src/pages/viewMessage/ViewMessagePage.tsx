@@ -42,8 +42,8 @@ export default function ViewMessagePage() {
       <Panel
         headerStart={
           <>
-            <Button icon="arrow-back" iconType="outline" borderless onClick={() => navigate("/mail/" + mailbox + "/" + folder)}/>
-            <Button icon={message.seen ? "mail-unread" : "mail-open"} iconType="outline" borderless />
+            <Button icon="arrow-back" label="Back" iconType="outline" borderless onClick={() => navigate("/mail/" + mailbox + "/" + folder)}/>
+            <Button icon={message.seen ? "mail-unread" : "mail-open"} label={message.seen ? "Mark as unread" : "Mark as read"} iconType="outline" borderless />
           </>
         }
         footerStart={
