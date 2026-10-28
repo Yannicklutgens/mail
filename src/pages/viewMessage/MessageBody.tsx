@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
+import {collapseHtmlQuote, textToHtml} from "./quotes.ts";
 
 export default function MessageBody({html, text}: {html?: string | boolean; text?: string}) {
   const ref = useRef<HTMLIFrameElement>(null)
@@ -7,9 +8,9 @@ export default function MessageBody({html, text}: {html?: string | boolean; text
   const observedDoc = useRef<Document | null>(null)
 
   // plain-text mails go through the same white iframe as html mails
-  const body = typeof html === "string" && html
-    ? html
-    : `<pre style="white-space: pre-wrap; font: inherit; margin: 0">${escapeHtml(text ?? "")}</pre>`
+  const body = useMemo(() => typeof html === "string" && html
+    ? collapseHtmlQuote(html)
+    : `<div class="plain">${textToHtml(text ?? "")}</div>`, [html, text])
 
   function setup(doc: Document) {
     if (observedDoc.current === doc) return
@@ -59,6 +60,16 @@ export default function MessageBody({html, text}: {html?: string | boolean; text
              font-family: system-ui, sans-serif; overflow-wrap: anywhere; }
       img { max-width: 100%; height: auto; }
       table { max-width: 100% !important; }
+      .plain { white-space: pre-wrap; }
+      .plain blockquote { margin: 4px 0 4px 2px; padding-left: 12px; border-left: 2px solid #ccc; color: #555; }
+      .quote-attr { color: #555; margin: 12px 0 2px; }
+      .quote-attr a { color: #1a73e8; }
+      details.quote > summary { list-style: none; display: inline-block; cursor: pointer; color: #888;
+                                font-size: 0.9em; margin-bottom: 4px; user-select: none; }
+      details.quote > summary::-webkit-details-marker { display: none; }
+      details.quote > summary::before { content: "▸"; display: inline-block; width: 1em; transition: transform .15s; }
+      details.quote[open] > summary::before { transform: rotate(90deg); }
+      details.quote > summary:hover { color: #555; }
     </style>
   </head><body>${body}</body></html>`
 
@@ -72,8 +83,4 @@ export default function MessageBody({html, text}: {html?: string | boolean; text
   style={{width: "100%", height, border: 0, display: "block", background: "#fff"}}
   />
   )
-}
-
-function escapeHtml(text: string) {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
