@@ -51,7 +51,6 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
       const mailboxid = m.slice(0,36)
       const messageid = Number(m.slice(37,m.length))
 
-      console.log(mailboxid, messageid)
       if(!selectedMessages[selectedMessages.findIndex(mailbox => mailbox.mailbox === mailboxid)]) {
         selectedMessages.push({mailbox: mailboxid, ids: [messageid]})
       } else {

@@ -43,7 +43,6 @@ export default function ViewMessagePage() {
 
     setLoading(true)
     getMessage(mailbox, folder, parseInt(messageid)).then(message => {
-      console.log(message)
       setMessage(message)
       setLoading(false)
     })

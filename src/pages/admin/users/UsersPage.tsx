@@ -1,4 +1,4 @@
-import {Button, PageHeader, TableWrap} from "@jannes64/ui";
+import {Button, PageHeader, Panel} from "@jannes64/ui";
 import {useEffect, useState} from "react";
 import {type User} from "../../../models/user.model.ts";
 import {getUserFromID, getUsers} from "../../../services/userService.ts";
@@ -44,7 +44,7 @@ export default function UsersPage() {
         </Button>
       }
     />
-    <TableWrap>
+    <Panel>
       { users === null ? (
         <p className="muted" style={{ padding: "20px" }}>Loading...</p>
       ) : users.length === 0 ? (
@@ -75,7 +75,7 @@ export default function UsersPage() {
           </tbody>
         </table>
       )}
-    </TableWrap>
+    </Panel>
     {showCreateUserModal && (
       <CreateUserModal onClose={() => setShowCreateUserModal(false)}/>
     )}

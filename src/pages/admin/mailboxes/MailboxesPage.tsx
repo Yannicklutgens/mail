@@ -1,4 +1,4 @@
-import {Button, PageHeader, TableWrap} from "@jannes64/ui";
+import {Button, PageHeader, Panel} from "@jannes64/ui";
 import {useEffect, useState} from "react";
 import {getMailbox, getMailboxes} from "../../../services/mailboxAdminService.ts";
 import type {Mailbox} from "../../../models/mailbox.model.ts";
@@ -48,7 +48,7 @@ export default function MailboxesPage() {
       </div>
     }
     />
-    <TableWrap>
+    <Panel>
       { mailboxes === null ? (
       <p className="muted" style={{ padding: "20px" }}>Loading...</p>
       ) : mailboxes.length === 0 ? (
@@ -79,7 +79,7 @@ export default function MailboxesPage() {
         </tbody>
       </table>
       )}
-    </TableWrap>
+    </Panel>
     {showCreateMailboxModal && (
     <CreateMailboxModal onSave={loadMailboxes} onClose={() => setShowCreateMailboxModal(false)}/>
     )}
