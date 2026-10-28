@@ -30,3 +30,8 @@ export interface AttachmentInfo {
   contentType: string
   size: number
 }
+
+// mirrors backend/utils/messageActions.ts
+export type MessageAction =
+  | {action: "delete" | "read" | "unread" | "trash"; actionOptions?: {}}
+  | {action: "move"; actionOptions: {to: string}}

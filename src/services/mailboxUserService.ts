@@ -1,6 +1,6 @@
 import {api} from "../api/client.ts";
 import type {Folder, UserMailbox} from "../models/mailbox.model.ts";
-import type {Message, MessageDetail} from "../models/message.model.ts";
+import type {Message, MessageAction, MessageDetail} from "../models/message.model.ts";
 
 export async function getMailboxes() {
   const res = await api.get("/mailboxes")
@@ -47,9 +47,9 @@ export async function getMessage(mailbox: string, folder: string, message: numbe
   }
 }
 
-export async function bulkUpdateMessages(folder: string, messages: {mailbox: string, ids: number[]}[], action: string) {
+export async function bulkUpdateMessages(folder: string, messages: {mailbox: string, ids: number[]}[], action: MessageAction) {
   const res = await api.post(`/mailboxes/messages/batch`, {
-    action,
+    ...action,
     folder,
     messages
   })
@@ -61,10 +61,8 @@ export async function deleteMessage(mailbox: string, folder: string, message: nu
   return res.status === 200
 }
 
-export async function updateMessage(mailbox: string, folder: string, message: number, action: string) {
-  const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, {
-    action
-  })
+export async function updateMessage(mailbox: string, folder: string, message: number, action: MessageAction) {
+  const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, action)
   return res.status === 200
 }
 

@@ -19,7 +19,7 @@ export default function ViewMessagePage() {
   async function sendUnreadMessage() {
     if (!mailbox || !folder || !messageid) return
     if(isNaN(Number(messageid))) return
-    if(await updateMessage(mailbox, folder, Number(messageid), "unread")) {
+    if(await updateMessage(mailbox, folder, Number(messageid), {action: "unread"})) {
       navigate("/mail/" + mailbox + "/" + folder)
     }
   }
@@ -27,7 +27,7 @@ export default function ViewMessagePage() {
   async function sendTrashMessage() {
     if (!mailbox || !folder || !messageid) return
     if(isNaN(Number(messageid))) return
-    if(await updateMessage(mailbox, folder, Number(messageid), "trash")) {
+    if(await updateMessage(mailbox, folder, Number(messageid), {action: "trash"})) {
       navigate("/mail/" + mailbox + "/" + folder)
     }
   }
