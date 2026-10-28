@@ -1,7 +1,7 @@
 import {Avatar, Button, Panel} from "@jannes64/ui";
 import {useNavigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
-import {getMessage} from "../../services/mailboxUserService.ts";
+import {deleteMessage, getMessage, updateMessage} from "../../services/mailboxUserService.ts";
 import type {MessageDetail} from "../../models/message.model.ts";
 import MessageBody from "./MessageBody.tsx";
 
@@ -16,8 +16,25 @@ export default function ViewMessagePage() {
 
   const navigate = useNavigate()
 
+  async function sendUnreadMessage() {
+    if (!mailbox || !folder || !messageid) return
+    if(isNaN(Number(messageid))) return
+    if(await updateMessage(mailbox, folder, Number(messageid), "unread")) {
+      navigate("/mail/" + mailbox + "/" + folder)
+    }
+  }
+
+  async function sendDeleteMessage() {
+    if (!mailbox || !folder || !messageid) return
+    if(isNaN(Number(messageid))) return
+    if(await deleteMessage(mailbox, folder, Number(messageid))) {
+      navigate("/mail/" + mailbox + "/" + folder)
+    }
+  }
+
+
   useEffect(() => {
-    if (!mailbox || !folder || ! messageid) {
+    if (!mailbox || !folder || !messageid) {
       return
     }
     if(isNaN(parseInt(messageid))) {
@@ -43,7 +60,8 @@ export default function ViewMessagePage() {
         headerStart={
           <>
             <Button icon="arrow-back" label="Back" iconType="outline" borderless onClick={() => navigate("/mail/" + mailbox + "/" + folder)}/>
-            <Button icon={message.seen ? "mail-unread" : "mail-open"} label={message.seen ? "Mark as unread" : "Mark as read"} iconType="outline" borderless />
+            <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless onClick={() => sendUnreadMessage()} />
+            <Button icon="trash" label="Delete" iconType="outline" borderless onClick={() => sendDeleteMessage()} />
           </>
         }
         footerStart={
