@@ -4,15 +4,17 @@ import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
 import {validateRequest} from "../utils/validation";
 import {
+  bulkDeleteMessage,
+  deleteMessage,
   getAllMessages,
   getFolders,
   getMailboxes, getMessage,
   getMessages,
   loginMailbox,
-  logoutMailbox
+  logoutMailbox, markMessageRead, markMessageUnread
 } from "../services/mailboxUserService";
 import {UserMailbox} from "../models/mailbox.model";
-import {Message} from "../models/message.model";
+import {isUUID} from "../utils/uuid";
 import {MessagesHandler} from "./messages";
 
 export const MailboxesRouter = Router();
@@ -95,3 +97,35 @@ MailboxesRouter.get("/", async (req: Request, res: Response) => {
     return res.status(200).json(userMailboxes)
   }
 })
+
+interface BatchInput { action: string, folder: string, messages: {mailbox: string, ids: number[]}[] }
+
+MailboxesRouter.post("/messages/batch", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<BatchInput>({
+    folder: "string",
+    action: (v: any) => ["delete", "read", "unread"].includes(v),
+    messages: isMessageGroups
+  }, req.body);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  switch (data.action) {
+    case "delete":
+      await bulkDeleteMessage(res.locals.user.id, data.folder, data.messages)
+      return res.status(200).json()
+    // case "read":
+    //   await markMessageRead(res.locals.user.id, data.mailboxid, data.folder, data.ids)
+    //   return res.status(200).json({markedAsRead: data.ids})
+    // case "unread":
+    //   await markMessageUnread(res.locals.user.id, data.mailboxid, data.folder, data.ids)
+    //   return res.status(200).json({markedAsUnread: data.ids})
+  }
+})
+
+function isMessageGroups(v: any): boolean {
+  return Array.isArray(v) && v.length > 0 && v.length <= 100 && v.every(m =>
+  typeof m === "object" && m !== null &&
+  typeof m.mailbox === "string" && isUUID(m.mailbox) &&
+  Array.isArray(m.ids) && m.ids.length > 0 &&
+  m.ids.every((n: any) => Number.isInteger(n) && n > 0)
+  )
+}

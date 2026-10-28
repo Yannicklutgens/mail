@@ -52,6 +52,15 @@ export async function deleteMessage(mailbox: string, folder: string, message: nu
   return res.status === 200
 }
 
+export async function bulkDeleteMessage(folder: string, messages: {mailbox: string, ids: number[]}[]) {
+  const res = await api.post(`/mailboxes/messages/batch`, {
+    action: "delete",
+    folder,
+    messages
+  })
+  return res.status === 200
+}
+
 export async function readMessage(mailbox: string, folder: string, message: number) {
   const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, {
     action: "read"

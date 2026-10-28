@@ -259,6 +259,42 @@ export async function deleteMessage(userid: string, mailbox: string, folder: str
   }
 }
 
+export async function bulkDeleteMessage(userid: string, folder: string, messages: {mailbox: string, ids: number[]}[]) {
+
+  if(messages.length === 0) return true;
+
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id IN (:mailboxes) AND user_id = :userid", {
+      userid,
+      mailboxes: messages.map(m => m.mailbox)
+    })
+    if(rows.length > 0) {
+      for(let i = 0; i<messages.length; i++) {
+        const mailboxRecord = rows[rows.findIndex(record => record.id === messages[i].mailbox)];
+
+        if(!mailboxRecord) break;
+
+        const client = getClientFromMailbox(mailboxRecord)
+
+        await client.connect()
+        const lock = await client.getMailboxLock(folder)
+        try {
+          await client.messageDelete([messages[i].ids].flat().join(","), {uid: true})
+        } finally {
+          lock.release();
+          await client.logout().catch(() => {})
+        }
+      }
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
 export async function markMessageRead(userid: string, mailbox: string, folder: string, messageIDs: number | number[]) {
   try {
     const connection = getConnection()

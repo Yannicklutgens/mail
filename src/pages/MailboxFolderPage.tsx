@@ -2,7 +2,14 @@ import {Button, List, ListItem, PageHeader, Panel, Select} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import type {Message} from "../models/message.model.ts";
-import {deleteMessage, getMessages, readMessage, toTime, unreadMessage} from "../services/mailboxUserService.ts";
+import {
+  bulkDeleteMessage,
+  deleteMessage,
+  getMessages,
+  readMessage,
+  toTime,
+  unreadMessage
+} from "../services/mailboxUserService.ts";
 
 export default function MailboxFolderPage({all}:{all?: boolean}) {
 
@@ -31,6 +38,36 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
     if(await deleteMessage(mailbox, folder, messageID)) {
       setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
     }
+  }
+
+  async function sendBulkDeleteMessage() {
+    if (!mailbox || !folder) {
+      console.log("no message or folder")
+      return;
+    }
+
+    const selectedMessages:{mailbox: string, ids: number[]}[] = []
+
+    selected.map(m => {
+      const mailboxid = m.slice(0,36)
+      const messageid = Number(m.slice(37,m.length))
+
+      console.log(mailboxid, messageid)
+      if(!selectedMessages[selectedMessages.findIndex(mailbox => mailbox.mailbox === mailboxid)]) {
+        selectedMessages.push({mailbox: mailboxid, ids: [messageid]})
+      } else {
+        selectedMessages[selectedMessages.findIndex(mailbox => mailbox.mailbox === mailboxid)].ids.push(messageid)
+      }
+    })
+
+    console.log(selectedMessages)
+    //
+    if(await bulkDeleteMessage(folder, selectedMessages)) {
+      loadMessages()
+    } else {
+      console.log("something went wrong")
+    }
+    // console.log(messages, folder, mailbox)
   }
 
   function setSeen(mailbox: string, messageID: number, seen: boolean) {
@@ -76,7 +113,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
             <option>Unread</option>
           </Select>
           <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
-          <Button icon="trash" label="Delete" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
+          <Button icon="trash" label="Delete" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkDeleteMessage()}/>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => loadMessages()} />
         </>
         }
