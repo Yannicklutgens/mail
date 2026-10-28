@@ -8,6 +8,7 @@ import {ImapFlow} from "imapflow";
 import {env} from "../config/env";
 import {Message, MessageDetail} from "../models/message.model";
 import {Folder} from "../models/folder.model";
+import {MessageAction} from "../utils/messageActions";
 
 export async function loginMailbox(email: string, password: string, userid: UUID) {
   const client = getClientFromCredentials(email, password)
@@ -317,7 +318,7 @@ export async function markMessageUnread(userid: string, mailbox: string, folder:
   }
 }
 
-export async function updateMessage(userid: string, mailbox: string, folder: string, messageID: number, action: string) {
+export async function updateMessage(userid: string, mailbox: string, folder: string, messageID: number, action: MessageAction) {
   try {
     const connection = getConnection()
     const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
@@ -332,7 +333,7 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
       await client.connect()
       const lock = await client.getMailboxLock(folder)
       try {
-        switch (action) {
+        switch (action.action) {
           case "trash":
             await client.messageMove(messageID, "Trash", {uid: true})
             break
@@ -345,11 +346,21 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
           case "delete":
             await client.messageDelete(messageID, {uid: true})
             break
+          case "move":
+            const folders = await client.list()
+
+            if(folders.find(folder => folder.path === action.actionOptions.to)) {
+              await client.messageMove(messageID, action.actionOptions.to, {uid: true})
+            } else {
+              return null
+            }
+            break
         }
       } finally {
         lock.release();
         await client.logout().catch(() => {})
       }
+      return true;
     } else {
       return null;
     }
@@ -359,7 +370,7 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
   }
 }
 
-export async function bulkUpdateMessages(userid: string, folder: string, messages: {mailbox: string, ids: number[]}[], action: string) {
+export async function bulkUpdateMessages(userid: string, folder: string, messages: {mailbox: string, ids: number[]}[], action: MessageAction) {
 
   if(messages.length === 0) return true;
 
@@ -373,14 +384,14 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
       for(let i = 0; i<messages.length; i++) {
         const mailboxRecord = rows[rows.findIndex(record => record.id === messages[i].mailbox)];
 
-        if(!mailboxRecord) break;
+        if(!mailboxRecord) return null;
 
         const client = getClientFromMailbox(mailboxRecord)
 
         await client.connect()
         const lock = await client.getMailboxLock(folder)
         try {
-          switch (action) {
+          switch (action.action) {
             case "delete":
               await client.messageDelete([messages[i].ids].flat().join(","), {uid: true})
               break
@@ -393,6 +404,16 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
             case "trash":
               await client.messageMove([messages[i].ids].flat().join(","), "Trash", {uid: true})
               break
+            case "move": {
+              if (messages.length > 1) return null;
+              const folders = await client.list()
+              if (folders.find(folder => folder.path === action.actionOptions.to)) {
+                await client.messageMove(messages[i].ids, action.actionOptions.to, {uid: true})
+              } else {
+                return null;
+              }
+              break
+            }
           }
         } finally {
           lock.release();

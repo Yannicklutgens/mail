@@ -3,6 +3,7 @@ import {requireAuth} from "../middleware/requireAuth";
 import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
 import {validateRequest} from "../utils/validation";
+import {validateAction} from "../utils/messageActions";
 import {
   bulkUpdateMessages,
   getAllMessages,
@@ -82,18 +83,18 @@ MailboxesRouter.get("/", async (req: Request, res: Response) => {
   }
 })
 
-interface BatchInput { action: string, folder: string, messages: {mailbox: string, ids: number[]}[] }
-const ACTIONS = ["delete", "read", "unread", "trash"]
+interface BatchInput { folder: string, messages: {mailbox: string, ids: number[]}[] }
 
 MailboxesRouter.post("/messages/batch", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<BatchInput>({
     folder: "string",
-    action: (v: any) => ACTIONS.includes(v),
     messages: isMessageGroups
   }, req.body);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+  const {data: action, error: actionError} = validateAction(req.body);
+  if(actionError !== undefined) return res.status(400).json({message: `Invalid ${actionError}`});
 
-  if(await bulkUpdateMessages(res.locals.user.id, data.folder, data.messages, data.action)) {
+  if(await bulkUpdateMessages(res.locals.user.id, data.folder, data.messages, action)) {
     return res.status(200).json()
   } else {
     return res.status(500).json({message: "Internal server error"})

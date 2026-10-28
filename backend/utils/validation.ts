@@ -16,8 +16,11 @@ export function isValidEmail(value: string): boolean {
   return parts.length === 2 && isValidUsername(parts[0]) && isValidDomain(parts[1]);
 }
 
-type Rule = "string" | "password" | "number" | "number[]" | "email" | "username" | "domain" | "uuid"
-  | ((value: any) => boolean);
+export type Rule = "string" | "password" | "number" | "number[]" | "email" | "username" | "domain" | "uuid"
+  | ((value: any) => boolean) | {optional: Rule};
+
+// the key may be left out; when it is present it has to pass the inner rule
+export const optional = (rule: Rule): Rule => ({optional: rule});
 
 const stringChecks: Record<string, (value: string) => boolean> = {
   email: isValidEmail,
@@ -31,8 +34,13 @@ export function validateRequest<T = Record<string, any>>(shape: Record<string, R
   const data: Record<string, any> = {};
 
   for (const key in shape) {
-    const rule = shape[key];
+    let rule = shape[key];
     let value = input?.[key];   // req.body is undefined when no body was sent
+
+    if (typeof rule === "object") {
+      if (value === undefined) continue;
+      rule = rule.optional;
+    }
 
     if (typeof rule === "function") {
       if (!rule(value)) return {error: key};

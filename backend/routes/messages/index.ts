@@ -4,6 +4,7 @@ import {
   updateMessage
 } from "../../services/mailboxUserService";
 import {validateRequest} from "../../utils/validation";
+import {validateAction} from "../../utils/messageActions";
 
 export const MessagesHandler = Router({mergeParams: true});
 
@@ -31,7 +32,7 @@ MessagesHandler.get("/:message", async (req: Request, res: Response) => {
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
   const messageDetail = await getMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)
-  await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, "read")
+  await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, {action: "read", actionOptions: {}})
 
   if(messageDetail !== null) {
     return res.status(200).json(messageDetail)
@@ -48,7 +49,7 @@ MessagesHandler.delete("/:message", async (req: Request, res: Response) => {
   const messageDetail = await getMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)
 
   if(messageDetail !== null) {
-    await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, "delete")
+    await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, {action: "delete", actionOptions: {}})
     return res.status(200).json({message: "Message deleted"})
 
   } else {
@@ -57,17 +58,21 @@ MessagesHandler.delete("/:message", async (req: Request, res: Response) => {
 })
 
 
-interface UpdateMessageInput extends MessageInput { action: string }
 MessagesHandler.put("/:message", async (req: Request, res: Response) => {
-  const {data, error} = validateRequest<UpdateMessageInput>({mailboxid: "uuid", folder: "string", message: "number", action: "string"}, {...req.params, ...req.body});
+  const {data, error} = validateRequest<MessageInput>({mailboxid: "uuid", folder: "string", message: "number"}, req.params);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+  // delete has its own route
+  const {data: action, error: actionError} = validateAction(req.body, ["read", "unread", "trash", "move"]);
+  if(actionError !== undefined) return res.status(400).json({message: `Invalid ${actionError}`});
 
   const messageDetail = await getMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)
 
   if(messageDetail !== null) {
-    await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, data.action)
-    return res.status(200).json({message: "Updated message to " + data.action})
-
+    if(await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, action)) {
+      return res.status(200).send()
+    } else {
+      return res.status(500).json({message: "Internal server error"})
+    }
   } else {
     return res.status(500).json({message: "Internal server error"})
   }
