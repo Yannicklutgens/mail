@@ -4,14 +4,13 @@ import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
 import {validateRequest} from "../utils/validation";
 import {
-  bulkDeleteMessage,
-  deleteMessage,
+  bulkUpdateMessages,
   getAllMessages,
   getFolders,
-  getMailboxes, getMessage,
+  getMailboxes,
   getMessages,
   loginMailbox,
-  logoutMailbox, markMessageRead, markMessageUnread
+  logoutMailbox,
 } from "../services/mailboxUserService";
 import {UserMailbox} from "../models/mailbox.model";
 import {isUUID} from "../utils/uuid";
@@ -108,17 +107,12 @@ MailboxesRouter.post("/messages/batch", async (req: Request, res: Response) => {
   }, req.body);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  switch (data.action) {
-    case "delete":
-      await bulkDeleteMessage(res.locals.user.id, data.folder, data.messages)
-      return res.status(200).json()
-    // case "read":
-    //   await markMessageRead(res.locals.user.id, data.mailboxid, data.folder, data.ids)
-    //   return res.status(200).json({markedAsRead: data.ids})
-    // case "unread":
-    //   await markMessageUnread(res.locals.user.id, data.mailboxid, data.folder, data.ids)
-    //   return res.status(200).json({markedAsUnread: data.ids})
+  if(await bulkUpdateMessages(res.locals.user.id, data.folder, data.messages, data.action)) {
+    return res.status(200).json()
+  } else {
+    return res.status(500).json({message: "Internal server error"})
   }
+
 })
 
 function isMessageGroups(v: any): boolean {

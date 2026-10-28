@@ -47,30 +47,23 @@ export async function getMessage(mailbox: string, folder: string, message: numbe
   }
 }
 
-export async function deleteMessage(mailbox: string, folder: string, message: number) {
-  const res = await api.delete(`/mailboxes/${mailbox}/${folder}/messages/${message}`)
-  return res.status === 200
-}
-
-export async function bulkDeleteMessage(folder: string, messages: {mailbox: string, ids: number[]}[]) {
+export async function bulkUpdateMessages(folder: string, messages: {mailbox: string, ids: number[]}[], action: string) {
   const res = await api.post(`/mailboxes/messages/batch`, {
-    action: "delete",
+    action,
     folder,
     messages
   })
   return res.status === 200
 }
 
-export async function readMessage(mailbox: string, folder: string, message: number) {
-  const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, {
-    action: "read"
-  })
+export async function deleteMessage(mailbox: string, folder: string, message: number) {
+  const res = await api.delete(`/mailboxes/${mailbox}/${folder}/messages/${message}`)
   return res.status === 200
 }
 
-export async function unreadMessage(mailbox: string, folder: string, message: number) {
+export async function updateMessage(mailbox: string, folder: string, message: number, action: string) {
   const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, {
-    action: "unread"
+    action
   })
   return res.status === 200
 }
@@ -82,7 +75,6 @@ export async function addMailbox(email: string, password: string) {
   return res.status === 200
 }
 
-// today → "14:05", yesterday → "Yesterday 14:05", older → "12 Mar 2026 14:05"
 export function toTime(date: string | Date | undefined) {
   if (!date) return ""
   const d = new Date(date)

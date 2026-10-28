@@ -3,12 +3,11 @@ import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import type {Message} from "../models/message.model.ts";
 import {
-  bulkDeleteMessage,
+  bulkUpdateMessages,
   deleteMessage,
   getMessages,
-  readMessage,
   toTime,
-  unreadMessage
+  updateMessage
 } from "../services/mailboxUserService.ts";
 
 export default function MailboxFolderPage({all}:{all?: boolean}) {
@@ -34,17 +33,8 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
     })
   }
 
-  async function sendDeleteMessage(mailbox: string, folder: string, messageID: number) {
-    if(await deleteMessage(mailbox, folder, messageID)) {
-      setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
-    }
-  }
-
-  async function sendBulkDeleteMessage() {
-    if (!mailbox || !folder) {
-      console.log("no message or folder")
-      return;
-    }
+  async function sendBulkUpdate(action: string) {
+    if (!mailbox || !folder) return
 
     const selectedMessages:{mailbox: string, ids: number[]}[] = []
 
@@ -60,14 +50,15 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
       }
     })
 
-    console.log(selectedMessages)
-    //
-    if(await bulkDeleteMessage(folder, selectedMessages)) {
+    if(await bulkUpdateMessages(folder, selectedMessages, action)) {
       loadMessages()
-    } else {
-      console.log("something went wrong")
     }
-    // console.log(messages, folder, mailbox)
+  }
+
+  async function sendDeleteMessage(mailbox: string, folder: string, messageID: number) {
+    if(await deleteMessage(mailbox, folder, messageID)) {
+      setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
+    }
   }
 
   function setSeen(mailbox: string, messageID: number, seen: boolean) {
@@ -78,18 +69,16 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
 
   async function sendReadMessage(mailbox: string, folder: string, messageID: number) {
     setSeen(mailbox, messageID, true)
-    if(!await readMessage(mailbox, folder, messageID)) {
+    if(!await updateMessage(mailbox, folder, messageID, "read")) {
       setSeen(mailbox, messageID, false)
-      // setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
     }
   }
 
 
   async function sendUnreadMessage(mailbox: string, folder: string, messageID: number) {
     setSeen(mailbox, messageID, false)
-    if(!await unreadMessage(mailbox, folder, messageID)) {
+    if(!await updateMessage(mailbox, folder, messageID, "unread")) {
       setSeen(mailbox, messageID, true)
-      // setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
     }
   }
 
@@ -112,8 +101,9 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
             <option>All</option>
             <option>Unread</option>
           </Select>
-          <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} />
-          <Button icon="trash" label="Delete" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkDeleteMessage()}/>
+          <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate("read")} />
+          <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate("unread")} />
+          <Button icon="trash" label="Delete" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate("delete")}/>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => loadMessages()} />
         </>
         }

@@ -259,42 +259,6 @@ export async function deleteMessage(userid: string, mailbox: string, folder: str
   }
 }
 
-export async function bulkDeleteMessage(userid: string, folder: string, messages: {mailbox: string, ids: number[]}[]) {
-
-  if(messages.length === 0) return true;
-
-  try {
-    const connection = getConnection()
-    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id IN (:mailboxes) AND user_id = :userid", {
-      userid,
-      mailboxes: messages.map(m => m.mailbox)
-    })
-    if(rows.length > 0) {
-      for(let i = 0; i<messages.length; i++) {
-        const mailboxRecord = rows[rows.findIndex(record => record.id === messages[i].mailbox)];
-
-        if(!mailboxRecord) break;
-
-        const client = getClientFromMailbox(mailboxRecord)
-
-        await client.connect()
-        const lock = await client.getMailboxLock(folder)
-        try {
-          await client.messageDelete([messages[i].ids].flat().join(","), {uid: true})
-        } finally {
-          lock.release();
-          await client.logout().catch(() => {})
-        }
-      }
-    } else {
-      return null;
-    }
-  } catch (error) {
-    console.log(error)
-    return null;
-  }
-}
-
 export async function markMessageRead(userid: string, mailbox: string, folder: string, messageIDs: number | number[]) {
   try {
     const connection = getConnection()
@@ -351,6 +315,94 @@ export async function markMessageUnread(userid: string, mailbox: string, folder:
     console.log(error)
     return null;
   }
+}
+
+export async function updateMessage(userid: string, mailbox: string, folder: string, messageID: number, action: string) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length > 0) {
+
+      const mailboxRecord = rows[0];
+      const client = getClientFromMailbox(mailboxRecord)
+
+      await client.connect()
+      const lock = await client.getMailboxLock(folder)
+      try {
+        switch (action) {
+          case "delete":
+            await client.messageDelete(messageID, {uid: true})
+            break
+          case "read":
+            await client.messageFlagsAdd(messageID, ["\\Seen"], {uid: true})
+            break;
+          case "unread":
+            await client.messageFlagsRemove(messageID, ["\\Seen"], {uid: true})
+            break;
+        }
+      } finally {
+        lock.release();
+        await client.logout().catch(() => {})
+      }
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+export async function bulkUpdateMessages(userid: string, folder: string, messages: {mailbox: string, ids: number[]}[], action: string) {
+
+  if(messages.length === 0) return true;
+
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id IN (:mailboxes) AND user_id = :userid", {
+      userid,
+      mailboxes: messages.map(m => m.mailbox)
+    })
+    if(rows.length > 0) {
+      for(let i = 0; i<messages.length; i++) {
+        const mailboxRecord = rows[rows.findIndex(record => record.id === messages[i].mailbox)];
+
+        if(!mailboxRecord) break;
+
+        const client = getClientFromMailbox(mailboxRecord)
+
+        await client.connect()
+        const lock = await client.getMailboxLock(folder)
+        try {
+          switch (action) {
+            case "delete":
+              await client.messageDelete([messages[i].ids].flat().join(","), {uid: true})
+              break
+            case "read":
+              await client.messageFlagsAdd([messages[i].ids].flat().join(","), ["\\Seen"], {uid: true})
+              break;
+            case "unread":
+              await client.messageFlagsRemove([messages[i].ids].flat().join(","), ["\\Seen"], {uid: true})
+              break;
+          }
+        } finally {
+          lock.release();
+          await client.logout().catch(() => {})
+        }
+
+      }
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+
+  return true;
 }
 
 function getClientFromCredentials(user: string, pass: string) {
