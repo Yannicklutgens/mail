@@ -3,8 +3,7 @@ import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
 import type {Message} from "../models/message.model.ts";
 import {
-  bulkUpdateMessages,
-  deleteMessage,
+  bulkUpdateMessages, deleteMessage,
   getMessages,
   toTime,
   updateMessage
@@ -52,6 +51,12 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
 
     if(await bulkUpdateMessages(folder, selectedMessages, action)) {
       loadMessages()
+    }
+  }
+
+  async function sendTrashMessage(mailbox: string, folder: string, messageID: number) {
+    if(await updateMessage(mailbox, folder, messageID, "trash")) {
+      setMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
     }
   }
 
@@ -103,7 +108,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
           </Select>
           <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate("read")} />
           <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate("unread")} />
-          <Button icon="trash" label="Delete" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate("delete")}/>
+          <Button icon="trash" label={folder.toLowerCase() === "trash" ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate(folder.toLowerCase() === "trash" ? "delete" : "trash")}/>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => loadMessages()} />
         </>
         }
@@ -123,8 +128,30 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
               <p className="muted">{toTime(message.date)}</p>
             }
             trailing={<>
-              <Button icon={message.seen ? "mail-unread" : "mail-open"} label={message.seen ? "Mark as unread" : "Mark as read"} onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)} iconType="outline" borderless />
-              <Button icon="trash" label="Delete" iconType="outline" borderless onClick={() => sendDeleteMessage(message.mailboxID, folder, message.uid)}/>
+              <Button
+                icon={message.seen ? "mail-unread" : "mail-open"}
+                label={message.seen ? "Mark as unread" : "Mark as read"}
+                onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)}
+                iconType="outline"
+                borderless
+              />
+              {folder.toLowerCase() === "trash" ? (
+                <Button
+                icon="trash"
+                label="Delete"
+                iconType="outline"
+                onClick={() => sendDeleteMessage(message.mailboxID, folder, message.uid)}
+                borderless
+                />
+              ) : (
+                <Button
+                icon="trash"
+                label="Move to trash"
+                iconType="outline"
+                onClick={() => sendTrashMessage(message.mailboxID, folder, message.uid)}
+                borderless
+                />
+              )}
             </>}
             emphasized={!message.seen}
             description={

@@ -333,8 +333,8 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
       const lock = await client.getMailboxLock(folder)
       try {
         switch (action) {
-          case "delete":
-            await client.messageDelete(messageID, {uid: true})
+          case "trash":
+            await client.messageMove(messageID, "Trash", {uid: true})
             break
           case "read":
             await client.messageFlagsAdd(messageID, ["\\Seen"], {uid: true})
@@ -342,6 +342,9 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
           case "unread":
             await client.messageFlagsRemove(messageID, ["\\Seen"], {uid: true})
             break;
+          case "delete":
+            await client.messageDelete(messageID, {uid: true})
+            break
         }
       } finally {
         lock.release();
@@ -387,6 +390,9 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
             case "unread":
               await client.messageFlagsRemove([messages[i].ids].flat().join(","), ["\\Seen"], {uid: true})
               break;
+            case "trash":
+              await client.messageMove([messages[i].ids].flat().join(","), "Trash", {uid: true})
+              break
           }
         } finally {
           lock.release();

@@ -98,11 +98,12 @@ MailboxesRouter.get("/", async (req: Request, res: Response) => {
 })
 
 interface BatchInput { action: string, folder: string, messages: {mailbox: string, ids: number[]}[] }
+const ACTIONS = ["delete", "read", "unread", "trash"]
 
 MailboxesRouter.post("/messages/batch", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<BatchInput>({
     folder: "string",
-    action: (v: any) => ["delete", "read", "unread"].includes(v),
+    action: (v: any) => ACTIONS.includes(v),
     messages: isMessageGroups
   }, req.body);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});

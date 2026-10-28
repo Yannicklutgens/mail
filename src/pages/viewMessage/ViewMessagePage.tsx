@@ -1,7 +1,7 @@
 import {Avatar, Button, Panel} from "@jannes64/ui";
 import {useNavigate, useParams} from "react-router-dom";
 import {useEffect, useState} from "react";
-import {deleteMessage, getMessage, updateMessage} from "../../services/mailboxUserService.ts";
+import {getMessage, updateMessage} from "../../services/mailboxUserService.ts";
 import type {MessageDetail} from "../../models/message.model.ts";
 import MessageBody from "./MessageBody.tsx";
 
@@ -24,10 +24,10 @@ export default function ViewMessagePage() {
     }
   }
 
-  async function sendDeleteMessage() {
+  async function sendTrashMessage() {
     if (!mailbox || !folder || !messageid) return
     if(isNaN(Number(messageid))) return
-    if(await deleteMessage(mailbox, folder, Number(messageid))) {
+    if(await updateMessage(mailbox, folder, Number(messageid), "trash")) {
       navigate("/mail/" + mailbox + "/" + folder)
     }
   }
@@ -61,7 +61,7 @@ export default function ViewMessagePage() {
           <>
             <Button icon="arrow-back" label="Back" iconType="outline" borderless onClick={() => navigate("/mail/" + mailbox + "/" + folder)}/>
             <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless onClick={() => sendUnreadMessage()} />
-            <Button icon="trash" label="Delete" iconType="outline" borderless onClick={() => sendDeleteMessage()} />
+            <Button icon="trash" label="Move to trash" iconType="outline" borderless onClick={() => sendTrashMessage()} />
           </>
         }
         footerStart={
