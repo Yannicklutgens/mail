@@ -419,9 +419,9 @@ function getClientFromCredentials(user: string, pass: string) {
 }
 
 function toTime(date: string | Date | undefined) {
-  if (!date) return 0                      // no date → treated as oldest
+  if (!date) return 0
   const t = new Date(date).getTime()
-  return Number.isNaN(t) ? 0 : t           // unparseable string → also oldest
+  return Number.isNaN(t) ? 0 : t
 }
 
 async function getPreview(source: Source | undefined) {
