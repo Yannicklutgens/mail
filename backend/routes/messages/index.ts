@@ -1,6 +1,6 @@
 import {Request, Response, Router} from "express";
 import {
-  getMessage,
+  getMessage, getMessages,
   updateMessage
 } from "../../services/mailboxUserService";
 import {validateRequest} from "../../utils/validation";
@@ -8,6 +8,20 @@ import {validateRequest} from "../../utils/validation";
 export const MessagesHandler = Router({mergeParams: true});
 
 // /:mailboxid/:folder/messages/
+
+MessagesHandler.get("/", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest({mailboxid: "uuid", folder: "string"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const messages = await getMessages(data.mailboxid, res.locals.user.id, data.folder)
+
+  if(messages !== null) {
+    return res.status(200).json(messages)
+
+  } else {
+    return res.status(500).json({message: "Internal server error"})
+  }
+})
 
 interface FolderInput { mailboxid: string; folder: string }
 

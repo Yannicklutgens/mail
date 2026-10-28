@@ -20,6 +20,7 @@ export const MailboxesRouter = Router();
 
 MailboxesRouter.use(requireAuth, requireRole(Role.USER))
 
+MailboxesRouter.use("/:mailboxid/:folder/messages/", MessagesHandler);
 
 MailboxesRouter.post("/login", async (req: Request, res: Response) => {
 
@@ -43,22 +44,6 @@ MailboxesRouter.post("/logout", async (req: Request, res: Response) => {
     return res.status(500).json({message: "Failed to logout"})
   }
 })
-
-MailboxesRouter.get("/:mailboxid/:folder/messages", async (req: Request, res: Response) => {
-  const {data, error} = validateRequest({mailboxid: "uuid", folder: "string"}, req.params);
-  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
-
-  const messages = await getMessages(data.mailboxid, res.locals.user.id, data.folder)
-
-  if(messages !== null) {
-    return res.status(200).json(messages)
-
-  } else {
-    return res.status(500).json({message: "Internal server error"})
-  }
-})
-
-MailboxesRouter.use("/:mailboxid/:folder/messages/", MessagesHandler);
 
 MailboxesRouter.get("/:mailboxid", async (req: Request, res: Response) => {
   if(req.params.mailboxid === "all") {
