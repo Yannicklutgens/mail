@@ -1,10 +1,10 @@
 import {api} from "../api/client.ts";
 import type {LoginError, LoginSuccess} from "../models/response/login.model.ts";
 import {useSyncExternalStore} from "react";
-import type {State} from "../models/state.model.ts";
+import type {AuthState} from "../models/state.model.ts";
 import {Role} from "../models/user.model.ts";
 
-let state: State = {
+let state: AuthState = {
   user: null,
   status: "loading"
 };
@@ -13,7 +13,7 @@ let access_token: string | null = null;
 
 const listeners = new Set<() => void>();
 
-function setState(next: State) {
+function setState(next: AuthState) {
   state = next;
   listeners.forEach((l) => l());
 }
