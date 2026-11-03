@@ -1,4 +1,5 @@
 import {UUID} from "node:crypto";
+import {Folder} from "./folder.model";
 
 export interface DomainRecord {
   id: UUID;
@@ -14,6 +15,7 @@ export interface Mailbox {
 export interface UserMailbox {
   id: UUID,
   email: string;
+  folders: Folder[]
 }
 
 export interface MailboxRecord {

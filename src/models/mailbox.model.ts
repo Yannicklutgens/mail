@@ -8,7 +8,8 @@ export interface Mailbox {
 
 export interface UserMailbox {
   email: string;
-  id: UUID
+  id: UUID;
+  folders: Folder[]
 }
 
 export interface Folder {

@@ -74,11 +74,14 @@ MailboxesRouter.get("/", async (req: Request, res: Response) => {
   if(!mailboxes) {
     return res.status(500).json({message: "Internal server error"})
   } else {
-    const userMailboxes: UserMailbox[] = []
-    mailboxes.map(mailbox => userMailboxes.push({
-      email: mailbox.email,
-      id: mailbox.id
-    }))
+    const userMailboxes: UserMailbox[] = await Promise.all(
+      mailboxes.map(async mailbox => ({
+        email: mailbox.email,
+        id: mailbox.id,
+        folders: await getFolders(res.locals.user.id, mailbox.id) || []
+      }))
+    )
+
     return res.status(200).json(userMailboxes)
   }
 })

@@ -17,7 +17,7 @@ import {
 } from "@jannes64/ui";
 import {logout, useAuth} from "../services/authService.ts";
 import type {Folder, UserMailbox} from "../models/mailbox.model.ts";
-import {getFolders, getMailboxes} from "../services/mailboxUserService.ts";
+import {getMailboxes} from "../services/mailboxUserService.ts";
 
 const FOLDER_ORDER = ["\\Inbox", "\\Drafts", "\\Sent", "\\Junk", "\\Trash", "\\Archive"];
 
@@ -57,16 +57,10 @@ export default function UserLayout() {
 
   useEffect(() => {
     if(!mailboxId) return
-    let cancelled = false
     if(mailboxId !== "all") {
-      getFolders(mailboxId).then(folders => {
-        if(!cancelled && folders) {
-          setFolders(sortFolders(folders.filter(f => f.selectable)))
-        }
-      })
+      const activeMailboxIndex = mailboxes.findIndex(mailbox => mailbox.id === mailboxId)
+      setFolders(sortFolders(mailboxes[activeMailboxIndex].folders))
     }
-
-    return () => { cancelled = true }
   }, [mailboxId])
 
   return (
