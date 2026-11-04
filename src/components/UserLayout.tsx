@@ -17,7 +17,8 @@ import {
 } from "@jannes64/ui";
 import {logout, useAuth} from "../services/authService.ts";
 import type {Folder} from "../models/mailbox.model.ts";
-import {loadMailboxes, useUserMailboxes} from "../stores/UserMailbox.store.ts";
+import {loadMailboxes, resetMailboxes, useUserMailboxes} from "../stores/UserMailbox.store.ts";
+import {resetMessages} from "../stores/Messages.store.ts";
 
 const FOLDER_ORDER = ["\\Inbox", "\\Drafts", "\\Sent", "\\Junk", "\\Trash", "\\Archive"];
 
@@ -34,18 +35,17 @@ const navClass = ({isActive}: {isActive: boolean}) => "nav-link" + (isActive ? "
 
 export default function UserLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
-  // const [mailboxes, setMailboxes] = useState<UserMailbox[]>([])
-  // const [folders, setFolders] = useState<Folder[]>([])
   const { user } = useAuth()
   const navigate = useNavigate();
 
   const {status, mailboxes} = useUserMailboxes()
 
-  // the layout has no params of its own, so read the mailbox from the current URL
   const mailboxId = useMatch("/mail/:mailbox/*")?.params.mailbox ?? mailboxes[0]?.id
 
   async function handleLogout() {
     await logout()
+    resetMailboxes()
+    resetMessages()
     navigate("/login")
   }
 

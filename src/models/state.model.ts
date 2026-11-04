@@ -1,5 +1,6 @@
 import type {User} from "./user.model.ts";
 import type {UserMailbox} from "./mailbox.model.ts";
+import type {Message, MessageDetail} from "./message.model.ts";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 export interface AuthState {
@@ -12,4 +13,15 @@ type UserMailboxStatus = "loading" | "loaded" | "error";
 export interface UserMailboxState {
   mailboxes: UserMailbox[];
   status: UserMailboxStatus
+}
+
+export type LoadStatus = "loading" | "loaded" | "error"
+export type FolderKey = `${string}/${string}`
+export type MessageKey = `${string}/${string}/${number}`
+export type FolderEntry = { messages: Message[]; status: LoadStatus }
+export type MessageEntry = { message: MessageDetail | null; status: LoadStatus }
+
+export interface MessagesState {
+  messages: Record<FolderKey, FolderEntry>;
+  messageDetails: Record<MessageKey, MessageEntry>
 }

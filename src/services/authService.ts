@@ -3,6 +3,7 @@ import type {LoginError, LoginSuccess} from "../models/response/login.model.ts";
 import {useSyncExternalStore} from "react";
 import type {AuthState} from "../models/state.model.ts";
 import {Role} from "../models/user.model.ts";
+import {resetMessages} from "../stores/Messages.store.ts";
 
 let state: AuthState = {
   user: null,
@@ -49,6 +50,7 @@ export async function logout() {
 
   } finally {
     access_token = null;
+    resetMessages()
     setState({user: null, status: "unauthenticated"})
   }
 }

@@ -1,8 +1,13 @@
 import {Avatar, Button, Panel} from "@jannes64/ui";
 import {useNavigate, useParams} from "react-router-dom";
-import {useEffect, useState} from "react";
-import {getMessage, updateMessage} from "../../services/mailboxUserService.ts";
-import type {MessageDetail} from "../../models/message.model.ts";
+import {updateMessage} from "../../services/mailboxUserService.ts";
+import {
+  messageKey,
+  messagesKey,
+  removeCachedMessageDetail,
+  updateCachedMessages,
+  useMessageDetail
+} from "../../stores/Messages.store.ts";
 import MessageBody from "./MessageBody.tsx";
 
 export default function ViewMessagePage() {
@@ -11,45 +16,32 @@ export default function ViewMessagePage() {
 
   const {mailbox, folder, messageid} = params
 
-  const [message, setMessage] = useState<MessageDetail | null>(null)
-  const [loading, setLoading] = useState(true)
+  const uid = messageid !== undefined ? Number(messageid) : undefined
+  const {message, status} = useMessageDetail(mailbox, folder, uid)
 
   const navigate = useNavigate()
 
   async function sendUnreadMessage() {
-    if (!mailbox || !folder || !messageid) return
-    if(isNaN(Number(messageid))) return
-    if(await updateMessage(mailbox, folder, Number(messageid), {action: "unread"})) {
+    if (!mailbox || !folder || uid === undefined || !Number.isInteger(uid)) return
+    if(await updateMessage(mailbox, folder, uid, {action: "unread"})) {
+      updateCachedMessages(messagesKey(mailbox, folder), prev =>
+        prev.map(m => m.mailboxID === mailbox && m.uid === uid ? {...m, seen: false} : m))
       navigate("/mail/" + mailbox + "/" + folder)
     }
   }
 
   async function sendTrashMessage() {
-    if (!mailbox || !folder || !messageid) return
-    if(isNaN(Number(messageid))) return
-    if(await updateMessage(mailbox, folder, Number(messageid), {action: "trash"})) {
+    if (!mailbox || !folder || uid === undefined || !Number.isInteger(uid)) return
+    if(await updateMessage(mailbox, folder, uid, {action: "trash"})) {
+      removeCachedMessageDetail(messageKey(mailbox, folder, uid))
+      updateCachedMessages(messagesKey(mailbox, folder), prev =>
+        prev.filter(m => !(m.mailboxID === mailbox && m.uid === uid)))
       navigate("/mail/" + mailbox + "/" + folder)
     }
   }
 
-
-  useEffect(() => {
-    if (!mailbox || !folder || !messageid) {
-      return
-    }
-    if(isNaN(parseInt(messageid))) {
-      return;
-    }
-
-    setLoading(true)
-    getMessage(mailbox, folder, parseInt(messageid)).then(message => {
-      setMessage(message)
-      setLoading(false)
-    })
-  }, [mailbox, folder])
-
   return (<>
-    {loading ? (
+    {status === "loading" && !message ? (
     <p>Loading message</p>
     ) : !message ? (
       <p>Message error</p>
