@@ -1,6 +1,6 @@
-import {Button, List, ListItem, PageHeader, Panel, Select, useContextMenu} from "@jannes64/ui";
+import {Button, Divider, List, ListItem, PageHeader, Panel, Select, useContextMenu} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import type {Message, MessageAction} from "../models/message.model.ts";
 import {
   bulkUpdateMessages, deleteMessage,
@@ -8,12 +8,17 @@ import {
   updateMessage
 } from "../services/mailboxUserService.ts";
 import {loadMessages, messagesKey, updateCachedMessages, useFolderMessages} from "../stores/Messages.store.ts";
+import {useUserMailboxes} from "../stores/UserMailbox.store.ts";
 
 export default function MailboxFolderPage({all}:{all?: boolean}) {
 
   const params = useParams<{mailbox: string, folder: string}>()
+  const {mailboxes} = useUserMailboxes()
   const mailbox = all ? "all" : params.mailbox
   const folder = all ? "INBOX" : params.folder
+
+  const [totalMessages, setTotalMessages] = useState(0)
+
 
   const {messages, status} = useFolderMessages(mailbox, folder)
   const [selected, setSelected] = useState<string[]>([])
@@ -100,13 +105,21 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
 
   if (!mailbox || !folder) return <Navigate to="/mail/all" replace />
 
+  useEffect(() => {
+    const selectedMailbox = mailboxes[mailboxes.findIndex(m => m.id === mailbox)]
+
+    if(!selectedMailbox) return
+    setTotalMessages(selectedMailbox.folders[selectedMailbox.folders.findIndex(f => f.name === folder)].messages)
+
+  }, [mailboxes])
+
   return (
   <div>
     <PageHeader
       title={folder}
     />
 
-    <Panel>
+    <Panel scroll="panel">
       <List
         selectable
         selected={selected}
@@ -121,12 +134,14 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
           <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "unread"})} />
           <Button icon="trash" label={folder.toLowerCase() === "trash" ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: folder.toLowerCase() === "trash" ? "delete" : "trash"})}/>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => refresh()} />
+          <Divider orientation="vertical" />
+          <p>{messages.length} / {totalMessages}</p>
         </>
         }
       >
         {status === "loading" ? (
           <p className="muted">Loading Messages</p>
-        ) : messages === null ? (
+        ) : status === "error" ? (
             <p className="error-text">Messages failed to load</p>
         ):( messages.map(message => (
           <ListItem

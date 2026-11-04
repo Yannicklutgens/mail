@@ -7,7 +7,6 @@ import AdminLayout from "./components/AdminLayout";
 // User pages
 // import InboxPage from "./pages/InboxPage";
 // import SentPage from "./pages/SentPage";
-import SettingsPage from "./pages/settings/SettingsPage.tsx";
 import LoginPage from "./pages/LoginPage.tsx";
 
 // Admin pages
@@ -32,12 +31,12 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<RequireRole role={Role.USER} />}>
           <Route element={<UserLayout />}>
-            <Route path="/mail/:mailbox/:folder" element={<MailboxFolderPage />} />
-            <Route path="/mail/:mailbox/:folder/:messageid" element={<ViewMessagePage />} />
-            <Route path="/mail" element={<MailboxFolderPage />} />
-            <Route path="/mail/all" element={<MailboxFolderPage all={true} />} />
-            {/*<Route path="/sent" element={<SentPage />} />*/}
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="mail">
+              <Route index element={<Navigate to="all" replace />} />
+              <Route path="all" element={<MailboxFolderPage all />} />
+              <Route path=":mailbox/:folder" element={<MailboxFolderPage />} />
+              <Route path=":mailbox/:folder/:messageid" element={<ViewMessagePage />} />
+            </Route>
           </Route>
         </Route>
         <Route element={<RequireRole role={Role.ADMIN} />}>
