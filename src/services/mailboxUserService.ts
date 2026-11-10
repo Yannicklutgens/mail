@@ -73,6 +73,14 @@ export async function addMailbox(email: string, password: string) {
   return res.status === 200
 }
 
+export async function removeMailbox(email: string) {
+  const res = await api.post("/mailboxes/logout", {
+    email
+  })
+  return res.status === 200
+}
+
+
 export function toTime(date: string | Date | undefined) {
   if (!date) return ""
   const d = new Date(date)
