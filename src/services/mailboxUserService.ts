@@ -22,12 +22,12 @@ export async function getFolders(mailboxid: string) {
   }
 }
 
-export async function getMessages(mailbox: string, folder: string = "") {
+export async function getMessages(mailbox: string, folder: string = "", offset: number = 0, limit: number = 50) {
   let res: Response | null = null
   if(mailbox === "all") {
-    res = await api.get("/mailboxes/all")
+    res = await api.get(`/mailboxes/all?offset=${offset}&limit=${limit}`)
   } else {
-    res = await api.get("/mailboxes/" + mailbox + "/" + folder + "/messages")
+    res = await api.get(`/mailboxes/${mailbox}/${folder}/messages?offset=${offset}&limit=${limit}`)
   }
   if(res.status === 200) {
     const json: Message[] = await res.json()

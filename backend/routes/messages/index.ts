@@ -11,10 +11,10 @@ export const MessagesHandler = Router({mergeParams: true});
 // /:mailboxid/:folder/messages/
 
 MessagesHandler.get("/", async (req: Request, res: Response) => {
-  const {data, error} = validateRequest({mailboxid: "uuid", folder: "string"}, req.params);
+  const {data, error} = validateRequest({mailboxid: "uuid", folder: "string", offset: "uint", limit: "number"}, {...req.params, ...req.query});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  const messages = await getMessages(data.mailboxid, res.locals.user.id, data.folder)
+  const messages = await getMessages(data.mailboxid, res.locals.user.id, data.folder, data.offset, data.limit)
 
   if(messages !== null) {
     return res.status(200).json(messages)

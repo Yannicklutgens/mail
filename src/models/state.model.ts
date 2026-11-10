@@ -18,7 +18,7 @@ export interface UserMailboxState {
 export type LoadStatus = "loading" | "loaded" | "error"
 export type FolderKey = `${string}/${string}`
 export type MessageKey = `${string}/${string}/${number}`
-export type FolderEntry = { messages: Message[]; status: LoadStatus }
+export type FolderEntry = { messages: Message[]; status: LoadStatus; hasMore: boolean; loadingMore: boolean }
 export type MessageEntry = { message: MessageDetail | null; status: LoadStatus }
 
 export interface MessagesState {

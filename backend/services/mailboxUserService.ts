@@ -46,7 +46,7 @@ export async function logoutMailbox(email: string, userid: UUID) {
   }
 }
 
-export async function getMessages(mailboxid: string, userid: string, folder: string) {
+export async function getMessages(mailboxid: string, userid: string, folder: string, offset: number, limit: number) {
   try {
     const connection = getConnection()
     const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
@@ -64,9 +64,10 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
         const messages: Message[] = [];
 
         const total = client.mailbox ? client.mailbox.exists : 0;
-        if (total > 0) {
-          const from = Math.max(1, total - 49);
-          for await (const msg of client.fetch(`${from}:*`, {uid: true, envelope: true, flags: true, source: { start: 0, maxLength: 8192 }, })) {
+        const end = total - offset;
+        if (end > 0) {
+          const from = Math.max(1, end - limit + 1);
+          for await (const msg of client.fetch(`${from}:${end}`, {uid: true, envelope: true, flags: true, source: { start: 0, maxLength: 8192 }, })) {
             messages.push({
               uid: msg.uid,
               subject: msg.envelope?.subject,
@@ -139,7 +140,7 @@ export async function getFolders(userid: string, mailboxid: string) {
 
 }
 
-export async function getAllMessages(userid: string) {
+export async function getAllMessages(userid: string, offset: number, limit: number) {
   const mailboxes = await getMailboxes(userid)
 
   if(!mailboxes) {
@@ -149,24 +150,12 @@ export async function getAllMessages(userid: string) {
   const messages: Message[] = []
 
   for(let i = 0; i<mailboxes.length; i++) {
-    const inboxMessages = await getMessages(mailboxes[i].id, userid, "inbox") ?? []
+    const inboxMessages = await getMessages(mailboxes[i].id, userid, "inbox", 0, offset + limit) ?? []
     messages.push(...inboxMessages)
   }
 
   messages.sort((a,b) => toTime(b.date) - toTime(a.date))
-  return messages.slice(0,50)
-}
-
-function getClientFromMailbox(mailbox: MailboxRecord) {
-  return new ImapFlow({
-    host: env.mail.imap.host,
-    port: env.mail.imap.port,
-    secure: true,
-    auth: {
-      user: mailbox.email,
-      pass: decrypt(mailbox.password_cipher)
-    }
-  })
+  return messages.slice(offset, offset + limit)
 }
 
 export async function getMessage(userid: string, mailbox: string, folder: string, messageID: number) {
@@ -355,6 +344,18 @@ function getClientFromCredentials(user: string, pass: string) {
       user,
       pass
 
+    }
+  })
+}
+
+function getClientFromMailbox(mailbox: MailboxRecord) {
+  return new ImapFlow({
+    host: env.mail.imap.host,
+    port: env.mail.imap.port,
+    secure: true,
+    auth: {
+      user: mailbox.email,
+      pass: decrypt(mailbox.password_cipher)
     }
   })
 }

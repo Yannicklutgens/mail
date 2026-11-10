@@ -16,7 +16,7 @@ export function isValidEmail(value: string): boolean {
   return parts.length === 2 && isValidUsername(parts[0]) && isValidDomain(parts[1]);
 }
 
-export type Rule = "string" | "password" | "number" | "number[]" | "email" | "username" | "domain" | "uuid"
+export type Rule = "string" | "password" | "number" | "uint" | "number[]" | "email" | "username" | "domain" | "uuid"
   | ((value: any) => boolean) | {optional: Rule};
 
 // the key may be left out; when it is present it has to pass the inner rule
@@ -63,6 +63,12 @@ export function validateRequest<T = Record<string, any>>(shape: Record<string, R
       if (typeof value !== "number" && !(typeof value === "string" && /^\d+$/.test(value))) return {error: key};
       value = Number(value);   // "12" from the URL and 12 from JSON both work
       if (!Number.isInteger(value) || value <= 0) return {error: key};
+    }
+
+    if (rule === "uint") {
+      if (typeof value !== "number" && !(typeof value === "string" && /^\d+$/.test(value))) return {error: key};
+      value = Number(value);   // like "number", but 0 is allowed
+      if (!Number.isInteger(value) || value < 0) return {error: key};
     }
 
     if (rule === "number[]") {

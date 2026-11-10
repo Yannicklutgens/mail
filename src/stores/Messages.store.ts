@@ -29,16 +29,41 @@ function setFolderEntry(key: FolderKey, entry: FolderEntry) {
   emit()
 }
 
+const PAGE_SIZE = 50
+
 export function loadMessages(mailbox: string, folder = "") {
   const key = messagesKey(mailbox, folder)
   const running = folderJobs.get(key)
   if (running) return running
 
-  if (!state.messages[key]) setFolderEntry(key, {messages: [], status: "loading"})
+  if (!state.messages[key]) setFolderEntry(key, {messages: [], status: "loading", hasMore: true, loadingMore: false})
 
-  const job = getMessages(mailbox, folder).then(messages => {
-    if (messages) setFolderEntry(key, {messages, status: "loaded"})
-    else setFolderEntry(key, {messages: state.messages[key]?.messages ?? [], status: "error"})
+  const job = getMessages(mailbox, folder, 0, PAGE_SIZE).then(messages => {
+    if (messages) setFolderEntry(key, {messages, status: "loaded", hasMore: messages.length === PAGE_SIZE, loadingMore: false})
+    else setFolderEntry(key, {...state.messages[key], status: "error", loadingMore: false})
+  }).finally(() => folderJobs.delete(key))
+
+  folderJobs.set(key, job)
+  return job
+}
+
+export function loadMoreMessages(mailbox: string, folder = "") {
+  const key = messagesKey(mailbox, folder)
+  const running = folderJobs.get(key)
+  if (running) return running
+
+  const entry = state.messages[key]
+  if (!entry || entry.status !== "loaded" || !entry.hasMore) return Promise.resolve()
+
+  setFolderEntry(key, {...entry, loadingMore: true})
+
+  const job = getMessages(mailbox, folder, entry.messages.length, PAGE_SIZE).then(messages => {
+    const current = state.messages[key]
+    if (!messages) return setFolderEntry(key, {...current, loadingMore: false})
+
+    // new mail shifts the offsets, so skip messages we already have
+    const fresh = messages.filter(m => !current.messages.some(c => c.mailboxID === m.mailboxID && c.uid === m.uid))
+    setFolderEntry(key, {messages: [...current.messages, ...fresh], status: "loaded", hasMore: messages.length === PAGE_SIZE, loadingMore: false})
   }).finally(() => folderJobs.delete(key))
 
   folderJobs.set(key, job)
@@ -98,7 +123,7 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-const EMPTY_FOLDER: FolderEntry = {messages: [], status: "loading"}
+const EMPTY_FOLDER: FolderEntry = {messages: [], status: "loading", hasMore: true, loadingMore: false}
 export function useFolderMessages(mailbox?: string, folder?: string) {
   const key = mailbox && folder ? messagesKey(mailbox, folder) : null
   const entry = useSyncExternalStore(subscribe, () => (key && state.messages[key]) || EMPTY_FOLDER)

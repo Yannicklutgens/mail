@@ -1,13 +1,13 @@
 import {Button, Divider, List, ListItem, PageHeader, Panel, Select, useContextMenu} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import type {Message, MessageAction} from "../models/message.model.ts";
 import {
   bulkUpdateMessages, deleteMessage,
   toTime,
   updateMessage
 } from "../services/mailboxUserService.ts";
-import {loadMessages, messagesKey, updateCachedMessages, useFolderMessages} from "../stores/Messages.store.ts";
+import {loadMessages, loadMoreMessages, messagesKey, updateCachedMessages, useFolderMessages} from "../stores/Messages.store.ts";
 import {useUserMailboxes} from "../stores/UserMailbox.store.ts";
 
 export default function MailboxFolderPage({all}:{all?: boolean}) {
@@ -20,8 +20,9 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
   const [totalMessages, setTotalMessages] = useState(0)
 
 
-  const {messages, status} = useFolderMessages(mailbox, folder)
+  const {messages, status, hasMore, loadingMore} = useFolderMessages(mailbox, folder)
   const [selected, setSelected] = useState<string[]>([])
+  const loadMoreRef = useRef<HTMLDivElement>(null)
 
   const [selectedMenuMessage, setSelectedMenuMessage] = useState<{mailbox: string, folder: string, message: number} | null>(null)
 
@@ -103,15 +104,28 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
     }
   }
 
-  if (!mailbox || !folder) return <Navigate to="/mail/all" replace />
-
   useEffect(() => {
     const selectedMailbox = mailboxes[mailboxes.findIndex(m => m.id === mailbox)]
-
     if(!selectedMailbox) return
-    setTotalMessages(selectedMailbox.folders[selectedMailbox.folders.findIndex(f => f.name === folder)].messages)
 
-  }, [mailboxes])
+    const selectedFolder = selectedMailbox.folders[selectedMailbox.folders.findIndex(f => f.name === folder)]
+    if(!selectedFolder) return
+
+    setTotalMessages(selectedFolder.messages)
+  }, [mailboxes, mailbox, folder])
+
+  useEffect(() => {
+    if(!loadMoreRef.current || !mailbox || !folder || !hasMore) return
+
+    const observer = new IntersectionObserver(entries => {
+      if(entries[0].isIntersecting) loadMoreMessages(mailbox, folder)
+    }, {rootMargin: "200px"})
+
+    observer.observe(loadMoreRef.current)
+    return () => observer.disconnect()
+  }, [mailbox, folder, hasMore, status])
+
+  if (!mailbox || !folder) return <Navigate to="/mail/all" replace />
 
   return (
   <div>
@@ -190,6 +204,11 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
           />
         )))}
       </List>
+      {status === "loaded" && hasMore && (
+        <div ref={loadMoreRef}>
+          {loadingMore && <p className="muted">Loading more messages</p>}
+        </div>
+      )}
       {menu}
     </Panel>
   </div>

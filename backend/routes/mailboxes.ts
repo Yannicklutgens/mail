@@ -48,7 +48,10 @@ MailboxesRouter.post("/logout", async (req: Request, res: Response) => {
 
 MailboxesRouter.get("/:mailboxid", async (req: Request, res: Response) => {
   if(req.params.mailboxid === "all") {
-    const messages = await getAllMessages(res.locals.user.id)
+    const {data, error} = validateRequest({offset: "uint", limit: "number"}, req.query);
+    if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+    const messages = await getAllMessages(res.locals.user.id, data.offset, data.limit)
     if(!messages) {
       return res.status(500).json({message: "Internal server error"})
     } else {

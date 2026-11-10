@@ -21,6 +21,7 @@ import {Role} from "./models/user.model.ts";
 import RegistrationPage from "./pages/RegistrationPage.tsx";
 import MailboxFolderPage from "./pages/MailboxFolderPage.tsx";
 import ViewMessagePage from "./pages/viewMessage/ViewMessagePage.tsx";
+import SettingsPage from "./pages/settings/SettingsPage.tsx";
 
 export default function App() {
 
@@ -37,6 +38,8 @@ export default function App() {
               <Route path=":mailbox/:folder" element={<MailboxFolderPage />} />
               <Route path=":mailbox/:folder/:messageid" element={<ViewMessagePage />} />
             </Route>
+
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Route>
         <Route element={<RequireRole role={Role.ADMIN} />}>
