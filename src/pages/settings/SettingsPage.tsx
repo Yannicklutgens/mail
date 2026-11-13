@@ -1,27 +1,30 @@
 import {Button, List, ListItem, PageHeader, Panel} from "@jannes64/ui";
-import {useEffect, useState} from "react";
-import type {UserMailbox} from "../../models/mailbox.model.ts";
-import {getMailboxes, removeMailbox} from "../../services/mailboxUserService.ts";
+import {useState} from "react";
+// import type {UserMailbox} from "../../models/mailbox.model.ts";
+import {removeMailbox} from "../../services/mailboxUserService.ts";
 import AddMailboxModal from "./AddMailboxModal.tsx";
 import WarningPopup from "../../components/WarningPopup.tsx";
+import {loadMailboxes, useUserMailboxes} from "../../stores/UserMailbox.store.ts";
 
 export default function SettingsPage() {
 
-  const [userMailboxes, setUserMailboxes] = useState<UserMailbox[]>([])
+  // const [userMailboxes, setUserMailboxes] = useState<UserMailbox[]>([])
   const [showAddMailboxModal, setShowAddMailboxModal] = useState(false)
   const [showWarningModal, setShowWarningModal] = useState(false)
   const [selectedMailbox, setSelectedMailbox] = useState("")
 
-  async function load() {
-    const mailboxes = await getMailboxes()
-    if(mailboxes) {
-      setUserMailboxes(mailboxes)
-    }
-  }
-
-  useEffect(() => {
-    load()
-  }, [])
+  const {mailboxes} = useUserMailboxes()
+  //
+  // async function load() {
+  //   const mailboxes = await getMailboxes()
+  //   if(mailboxes) {
+  //     setUserMailboxes(mailboxes)
+  //   }
+  // }
+  //
+  // useEffect(() => {
+  //   load()
+  // }, [])
 
   function removeMailboxPopup(mailbox: string) {
     setSelectedMailbox(mailbox)
@@ -30,7 +33,7 @@ export default function SettingsPage() {
 
   function confirmRemoveMailbox() {
     removeMailbox(selectedMailbox)
-    load()
+    loadMailboxes()
   }
 
   return (<div>
@@ -50,7 +53,7 @@ export default function SettingsPage() {
       }
 
       >
-        {userMailboxes.map((m) => (
+        {mailboxes.map((m) => (
         <ListItem
         title={m.email}
         trailing={
@@ -81,7 +84,7 @@ export default function SettingsPage() {
       {/*</table>*/}
     </Panel>
     {showAddMailboxModal && (
-      <AddMailboxModal onSave={() => load()} onClose={() => setShowAddMailboxModal(false)} />
+      <AddMailboxModal onSave={() => loadMailboxes()} onClose={() => setShowAddMailboxModal(false)} />
     )}
     {showWarningModal && (
       <WarningPopup onClose={() => setShowWarningModal(false)} next={() => confirmRemoveMailbox()} message="Are you sure you want to remove this mailbox?" />
