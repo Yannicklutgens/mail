@@ -62,26 +62,6 @@ export default function SettingsPage() {
         ))}
 
       </List>
-      {/*<table>*/}
-      {/*  <thead>*/}
-      {/*  <tr>*/}
-      {/*    <th>Email</th>*/}
-      {/*    <th></th>*/}
-      {/*  </tr>*/}
-      {/*  </thead>*/}
-      {/*  <tbody>*/}
-      {/*  {userMailboxes.map((m) => (*/}
-      {/*  <tr key={m.email}>*/}
-      {/*    <td>*/}
-      {/*      {m.email}*/}
-      {/*    </td>*/}
-      {/*    <td>*/}
-      {/*      <Button icon="trash" iconType="outline" borderless onClick={() => removeMailboxPopup(m.email)} />*/}
-      {/*    </td>*/}
-      {/*  </tr>*/}
-      {/*  ))}*/}
-      {/*  </tbody>*/}
-      {/*</table>*/}
     </Panel>
     {showAddMailboxModal && (
       <AddMailboxModal onSave={() => loadMailboxes()} onClose={() => setShowAddMailboxModal(false)} />

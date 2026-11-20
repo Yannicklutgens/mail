@@ -13,7 +13,7 @@ import {
   MenuButton,
   SidebarUser,
   Select,
-  Badge,
+  Badge, Button, Divider,
 } from "@jannes64/ui";
 import {logout, useAuth} from "../services/authService.ts";
 import type {Folder} from "../models/mailbox.model.ts";
@@ -71,6 +71,8 @@ export default function UserLayout() {
       <Sidebar open={menuOpen}>
         <Brand>Mail</Brand>
         <SidebarNav>
+          <Button icon="pencil" iconType="outline" variant="primary">Compose</Button>
+          <Divider orientation="horizontal"/>
           <NavLink to="/mail/all" className={navClass} onClick={() => setMenuOpen(false)}>
             All Inboxes
           </NavLink>
