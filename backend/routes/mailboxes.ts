@@ -2,16 +2,19 @@ import {Router, Request, Response} from "express";
 import {requireAuth} from "../middleware/requireAuth";
 import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
-import {validateRequest} from "../utils/validation";
+import {isValidAddress, optional, validateRequest} from "../utils/validation";
 import {validateAction} from "../utils/messageActions";
 import {
   bulkUpdateMessages,
+  deleteDraft,
   getAllMessages,
   getFolders,
   getMailboxes,
   getMessages,
   loginMailbox,
   logoutMailbox,
+  saveDraft,
+  sendMessage,
 } from "../services/mailboxUserService";
 import {UserMailbox} from "../models/mailbox.model";
 import {isUUID} from "../utils/uuid";
@@ -107,6 +110,72 @@ MailboxesRouter.post("/messages/batch", async (req: Request, res: Response) => {
   }
 
 })
+
+interface SendInput { mailboxid: string, to: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number }
+
+MailboxesRouter.post("/:mailboxid/send", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<SendInput>({
+    mailboxid: "uuid",
+    to: v => isRecipientList(v, 1),
+    cc: optional(v => isRecipientList(v, 0)),
+    bcc: optional(v => isRecipientList(v, 0)),
+    subject: optional("text"),
+    text: optional("text"),
+    draftUid: optional("number")
+  }, {...req.params, ...req.body});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const {mailboxid, draftUid, ...message} = data
+  if(await sendMessage(res.locals.user.id, mailboxid, message, draftUid)) {
+    return res.status(200).json({message: "Message sent"})
+  } else {
+    return res.status(500).json({message: "Failed to send message"})
+  }
+})
+
+interface DraftInput { mailboxid: string, to?: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number }
+
+MailboxesRouter.post("/:mailboxid/drafts", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<DraftInput>({
+    mailboxid: "uuid",
+    to: optional(isDraftRecipientList),
+    cc: optional(isDraftRecipientList),
+    bcc: optional(isDraftRecipientList),
+    subject: optional("text"),
+    text: optional("text"),
+    draftUid: optional("number")
+  }, {...req.params, ...req.body});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const {mailboxid, draftUid, ...draft} = data
+  const uid = await saveDraft(res.locals.user.id, mailboxid, draft, draftUid)
+  if(uid) {
+    return res.status(200).json({uid})
+  } else {
+    return res.status(500).json({message: "Failed to save draft"})
+  }
+})
+
+MailboxesRouter.delete("/:mailboxid/drafts/:uid", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<{mailboxid: string, uid: number}>({mailboxid: "uuid", uid: "number"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  if(await deleteDraft(res.locals.user.id, data.mailboxid, data.uid)) {
+    return res.status(200).json({message: "Draft deleted"})
+  } else {
+    return res.status(500).json({message: "Failed to delete draft"})
+  }
+})
+
+// min 1 for "to"; cc/bcc may be sent as an empty list
+function isRecipientList(v: any, min: number): boolean {
+  return Array.isArray(v) && v.length >= min && v.length <= 50 && v.every(a => typeof a === "string" && isValidAddress(a.trim()))
+}
+
+// drafts can hold half-typed addresses, so only check the shape
+function isDraftRecipientList(v: any): boolean {
+  return Array.isArray(v) && v.length <= 50 && v.every(a => typeof a === "string" && a.length > 0 && a.length <= 320)
+}
 
 function isMessageGroups(v: any): boolean {
   return Array.isArray(v) && v.length > 0 && v.length <= 100 && v.every(m =>

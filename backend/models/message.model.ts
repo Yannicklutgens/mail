@@ -15,6 +15,7 @@ export interface Message {
 export interface MessageDetail extends Message {
   body: MessageBody,
   cc: MessageAddressObject[]
+  bcc: MessageAddressObject[]
   attachments: AttachmentInfo[]
 }
 
@@ -27,4 +28,15 @@ export interface AttachmentInfo {
   filename?: string
   contentType: string
   size: number
+}
+export interface DraftContent {
+  to?: string[]
+  cc?: string[]
+  bcc?: string[]
+  subject?: string
+  text?: string
+}
+
+export interface OutgoingMessage extends DraftContent {
+  to: string[]
 }

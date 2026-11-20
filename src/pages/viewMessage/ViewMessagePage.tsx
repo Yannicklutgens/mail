@@ -1,5 +1,8 @@
 import {Avatar, Button, Panel} from "@jannes64/ui";
+import {useEffect} from "react";
 import {useNavigate, useParams} from "react-router-dom";
+import {getFolderSpecialUse, hasNoReadState, useUserMailboxes} from "../../stores/UserMailbox.store.ts";
+import {openDraft} from "../../stores/Compose.store.ts";
 import {updateMessage} from "../../services/mailboxUserService.ts";
 import {
   messageKey,
@@ -20,6 +23,16 @@ export default function ViewMessagePage() {
   const {message, status} = useMessageDetail(mailbox, folder, uid)
 
   const navigate = useNavigate()
+  const {mailboxes} = useUserMailboxes()
+  const specialUse = getFolderSpecialUse(mailboxes, mailbox, folder)
+  const showReadState = !hasNoReadState(specialUse)
+
+  // drafts open in the compose panel instead (e.g. when the URL is opened directly)
+  useEffect(() => {
+    if (specialUse !== "\\Drafts" || !message || !mailbox || uid === undefined) return
+    openDraft(mailbox, uid, message)
+    navigate("/mail/" + mailbox + "/" + folder, {replace: true})
+  }, [specialUse, message, mailbox, folder, uid, navigate])
 
   async function sendUnreadMessage() {
     if (!mailbox || !folder || uid === undefined || !Number.isInteger(uid)) return
@@ -51,7 +64,7 @@ export default function ViewMessagePage() {
         headerStart={
           <>
             <Button icon="arrow-back" label="Back" iconType="outline" borderless onClick={() => navigate("/mail/" + mailbox + "/" + folder)}/>
-            <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless onClick={() => sendUnreadMessage()} />
+            {showReadState && <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless onClick={() => sendUnreadMessage()} />}
             <Button icon="trash" label="Move to trash" iconType="outline" borderless onClick={() => sendTrashMessage()} />
           </>
         }

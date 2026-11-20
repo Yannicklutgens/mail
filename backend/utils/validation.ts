@@ -16,7 +16,13 @@ export function isValidEmail(value: string): boolean {
   return parts.length === 2 && isValidUsername(parts[0]) && isValidDomain(parts[1]);
 }
 
-export type Rule = "string" | "password" | "number" | "uint" | "number[]" | "email" | "username" | "domain" | "uuid"
+// looser than isValidEmail: recipients can be on any server, so allow things like john_doe or me+tag
+export function isValidAddress(value: string): boolean {
+  const parts = value.toLowerCase().split("@");
+  return parts.length === 2 && parts[0].length > 0 && !/\s/.test(parts[0]) && isValidDomain(parts[1]);
+}
+
+export type Rule = "string" | "password" | "text" | "number" | "uint" | "number[]" | "email" | "username" | "domain" | "uuid"
   | ((value: any) => boolean) | {optional: Rule};
 
 // the key may be left out; when it is present it has to pass the inner rule
@@ -57,6 +63,10 @@ export function validateRequest<T = Record<string, any>>(shape: Record<string, R
 
     if (rule === "password") {
       if (typeof value !== "string" || value.trim() === "") return {error: key};   // check only, don't trim
+    }
+
+    if (rule === "text") {
+      if (typeof value !== "string") return {error: key};   // may be empty, don't trim (message bodies)
     }
 
     if (rule === "number") {

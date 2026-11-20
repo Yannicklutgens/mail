@@ -158,6 +158,25 @@
   border-top: 1px solid var(--border);
 }
 
+.compose-footer-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.compose-status {
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compose-status.error {
+  color: var(--danger);
+}
+
 @media (max-width: 640px) {
   .compose-panel,
   .compose-panel.maximized {

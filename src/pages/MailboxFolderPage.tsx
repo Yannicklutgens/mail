@@ -4,11 +4,13 @@ import {useEffect, useRef, useState} from "react";
 import type {Message, MessageAction} from "../models/message.model.ts";
 import {
   bulkUpdateMessages, deleteMessage,
+  getMessage,
   toTime,
   updateMessage
 } from "../services/mailboxUserService.ts";
 import {loadMessages, loadMoreMessages, messagesKey, updateCachedMessages, useFolderMessages} from "../stores/Messages.store.ts";
-import {useUserMailboxes} from "../stores/UserMailbox.store.ts";
+import {getFolderSpecialUse, hasNoReadState, useUserMailboxes} from "../stores/UserMailbox.store.ts";
+import {openDraft} from "../stores/Compose.store.ts";
 
 export default function MailboxFolderPage({all}:{all?: boolean}) {
 
@@ -26,9 +28,13 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
 
   const [selectedMenuMessage, setSelectedMenuMessage] = useState<{mailbox: string, folder: string, message: number} | null>(null)
 
+  const specialUse = getFolderSpecialUse(mailboxes, mailbox, folder)
+  const isSent = specialUse === "\\Sent"
+  const isDrafts = specialUse === "\\Drafts"
+  const showReadState = !hasNoReadState(specialUse)
 
   const { onContextMenu, menu } = useContextMenu([
-    { label: "Mark as read", icon: "mail-open", onSelect: () => sendReadMessage(selectedMenuMessage?.mailbox || "", selectedMenuMessage?.folder || "", selectedMenuMessage?.message || -1) },
+    ...(showReadState ? [{ label: "Mark as read", icon: "mail-open", onSelect: () => sendReadMessage(selectedMenuMessage?.mailbox || "", selectedMenuMessage?.folder || "", selectedMenuMessage?.message || -1) }] : []),
     { label: "Move to", icon: "folder", items: ["Drafts","Sent","Junk","Trash","INBOX"].map((e) => ({ label: e, onSelect: () => sendMoveMessage(selectedMenuMessage?.mailbox || "", selectedMenuMessage?.folder || "", selectedMenuMessage?.message || -1, e) })) },
     "divider",
     { label: "Move to trash", icon: "trash", danger: true, onSelect: () => sendTrashMessage(selectedMenuMessage?.mailbox || "", selectedMenuMessage?.folder || "", selectedMenuMessage?.message || -1) },
@@ -98,6 +104,12 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
     }
   }
 
+  async function sendOpenDraft(mailboxID: string, uid: number) {
+    if (!folder) return
+    const draft = await getMessage(mailboxID, folder, uid)
+    if (draft) openDraft(mailboxID, uid, draft)
+  }
+
   async function sendMoveMessage(mailbox: string, folder: string, messageID: number, to: string) {
     if(await updateMessage(mailbox, folder, messageID, {action: "move", actionOptions: {to}})) {
       updateMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
@@ -144,8 +156,10 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
             <option>All</option>
             <option>Unread</option>
           </Select>
-          <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "read"})} />
-          <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "unread"})} />
+          {showReadState && <>
+            <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "read"})} />
+            <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "unread"})} />
+          </>}
           <Button icon="trash" label={folder.toLowerCase() === "trash" ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: folder.toLowerCase() === "trash" ? "delete" : "trash"})}/>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => refresh()} />
           <Divider orientation="vertical" />
@@ -164,21 +178,24 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
               onContextMenu?.(e)
             }}
             value={message.mailboxID + "-" + message.uid}
-            to={`/mail/${message.mailboxID}/${folder}/${message.uid}`}
-            title={folder === "Sent"
+            to={isDrafts ? undefined : `/mail/${message.mailboxID}/${folder}/${message.uid}`}
+            onClick={isDrafts ? () => sendOpenDraft(message.mailboxID, message.uid) : undefined}
+            title={isSent || isDrafts
               ? message.to?.map(a => a.name?.trim() || a.address).join(", ")
               : message.from?.name?.trim() || message.from?.address}
             meta={
               <p className="muted">{toTime(message.date)}</p>
             }
             trailing={<>
-              <Button
-                icon={message.seen ? "mail-unread" : "mail-open"}
-                label={message.seen ? "Mark as unread" : "Mark as read"}
-                onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)}
-                iconType="outline"
-                borderless
-              />
+              {showReadState && (
+                <Button
+                  icon={message.seen ? "mail-unread" : "mail-open"}
+                  label={message.seen ? "Mark as unread" : "Mark as read"}
+                  onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)}
+                  iconType="outline"
+                  borderless
+                />
+              )}
               {folder.toLowerCase() === "trash" ? (
                 <Button
                 icon="trash"
@@ -197,7 +214,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
                 />
               )}
             </>}
-            emphasized={!message.seen}
+            emphasized={showReadState && !message.seen}
             description={
               <p><strong>{message.subject} • </strong>{message.preview}</p>
             }

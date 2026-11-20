@@ -81,6 +81,34 @@ export async function removeMailbox(email: string) {
 }
 
 
+export interface OutgoingMessage {
+  to: string[]
+  cc?: string[]
+  bcc?: string[]
+  subject?: string
+  text?: string
+}
+
+export async function sendMessage(mailbox: string, message: OutgoingMessage, draftUid?: number) {
+  const res = await api.post(`/mailboxes/${mailbox}/send`, {...message, draftUid})
+  return res.status === 200
+}
+
+export async function saveDraft(mailbox: string, draft: Partial<OutgoingMessage>, draftUid?: number) {
+  const res = await api.post(`/mailboxes/${mailbox}/drafts`, {...draft, draftUid})
+  if(res.status === 200) {
+    const json: {uid: number} = await res.json()
+    return json.uid
+  } else {
+    return null
+  }
+}
+
+export async function deleteDraft(mailbox: string, draftUid: number) {
+  const res = await api.delete(`/mailboxes/${mailbox}/drafts/${draftUid}`)
+  return res.status === 200
+}
+
 export function toTime(date: string | Date | undefined) {
   if (!date) return ""
   const d = new Date(date)

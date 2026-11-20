@@ -1,4 +1,5 @@
 import type {UserMailboxState} from "../models/state.model.ts";
+import type {UserMailbox} from "../models/mailbox.model.ts";
 import {getMailboxes} from "../services/mailboxUserService.ts";
 import {useSyncExternalStore} from "react";
 
@@ -39,6 +40,22 @@ export function loadMailboxes(): Promise<boolean> {
     });
   }
   return bootstrapPromise;
+}
+
+// "\\Sent", "\\Drafts", ... for a folder path, falling back to the folder name for servers without special-use flags
+export function getFolderSpecialUse(mailboxes: UserMailbox[], mailboxId: string | undefined, path: string | undefined) {
+  if (!path) return undefined
+  const folder = mailboxes.find(m => m.id === mailboxId)?.folders.find(f => f.path === path)
+  if (folder?.specialUse) return folder.specialUse
+  const name = path.toLowerCase()
+  if (name === "sent") return "\\Sent"
+  if (name === "drafts") return "\\Drafts"
+  return undefined
+}
+
+export function hasNoReadState(specialUse: string | undefined) {
+  // sent mail and drafts are always "read", so read/unread makes no sense there
+  return specialUse === "\\Sent" || specialUse === "\\Drafts"
 }
 
 export function resetMailboxes() {

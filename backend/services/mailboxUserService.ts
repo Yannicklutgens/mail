@@ -9,6 +9,9 @@ import {env} from "../config/env";
 import {Message, MessageDetail} from "../models/message.model";
 import {Folder} from "../models/folder.model";
 import {MessageAction} from "../utils/messageActions";
+import {createTransport} from "nodemailer";
+import MailComposer from "nodemailer/lib/mail-composer";
+import {DraftContent, OutgoingMessage} from "../models/message.model";
 
 export async function loginMailbox(email: string, password: string, userid: UUID) {
   const client = getClientFromCredentials(email, password)
@@ -204,6 +207,7 @@ export async function getMessage(userid: string, mailbox: string, folder: string
             html: parsed.html
           },
           cc: msg.envelope?.cc ?? [],
+          bcc: msg.envelope?.bcc ?? [],
           attachments: parsed.attachments
         }
         return message;
@@ -333,6 +337,168 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
   }
 
   return true;
+}
+
+export async function sendMessage(userid: string, mailbox: string, message: OutgoingMessage, draftUid?: number) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length > 0) {
+
+      const mailboxRecord = rows[0];
+      const raw = await buildRaw(mailboxRecord.email, message, false)
+
+      const transporter = getTransportFromMailbox(mailboxRecord)
+      await transporter.sendMail({
+        envelope: {
+          from: mailboxRecord.email,
+          to: [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])]
+        },
+        raw
+      })
+
+      // the mail is out at this point, so a failed copy to Sent or draft cleanup shouldn't fail the request
+      const client = getClientFromMailbox(mailboxRecord)
+      try {
+        await client.connect()
+        const sentPath = await findSpecialFolder(client, "\\Sent", "Sent")
+        await client.append(sentPath, raw, ["\\Seen"])
+
+        if(draftUid) {
+          const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
+          const lock = await client.getMailboxLock(draftsPath)
+          try {
+            await client.messageDelete(String(draftUid), {uid: true})
+          } finally {
+            lock.release()
+          }
+        }
+      } catch (error) {
+        console.log(error)
+      } finally {
+        await client.logout().catch(() => {})
+      }
+      return true;
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+export async function saveDraft(userid: string, mailbox: string, draft: DraftContent, draftUid?: number) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length > 0) {
+
+      const mailboxRecord = rows[0];
+      const raw = await buildRaw(mailboxRecord.email, draft, true)
+      const client = getClientFromMailbox(mailboxRecord)
+
+      await client.connect()
+      try {
+        const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
+        const result = await client.append(draftsPath, raw, ["\\Draft", "\\Seen"])
+
+        // replace the previous version of this draft
+        if(draftUid) {
+          const lock = await client.getMailboxLock(draftsPath)
+          try {
+            await client.messageDelete(String(draftUid), {uid: true})
+          } finally {
+            lock.release()
+          }
+        }
+
+        if(!result || !result.uid) {
+          console.log("Draft saved but server did not return a uid (no UIDPLUS?)")
+          return null
+        }
+        return result.uid
+      } finally {
+        await client.logout().catch(() => {})
+      }
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+export async function deleteDraft(userid: string, mailbox: string, draftUid: number) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length > 0) {
+
+      const mailboxRecord = rows[0];
+      const client = getClientFromMailbox(mailboxRecord)
+
+      await client.connect()
+      try {
+        const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
+        const lock = await client.getMailboxLock(draftsPath)
+        try {
+          await client.messageDelete(String(draftUid), {uid: true})
+        } finally {
+          lock.release()
+        }
+      } finally {
+        await client.logout().catch(() => {})
+      }
+      return true;
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+async function buildRaw(from: string, message: DraftContent, isDraft: boolean) {
+  const node = new MailComposer({
+    from,
+    to: message.to,
+    cc: message.cc,
+    bcc: message.bcc,
+    subject: message.subject,
+    text: message.text
+  }).compile()
+  // drafts keep the Bcc header so it is still there when the draft is opened again
+  node.keepBcc = isDraft
+  return node.build()
+}
+
+async function findSpecialFolder(client: ImapFlow, specialUse: string, fallback: string) {
+  const folders = await client.list()
+  return folders.find(folder => folder.specialUse === specialUse)?.path ?? fallback
+}
+
+function getTransportFromMailbox(mailbox: MailboxRecord) {
+  return createTransport({
+    host: env.mail.smtp.host,
+    port: env.mail.smtp.port,
+    secure: false,
+    auth: {
+      user: mailbox.email,
+      pass: decrypt(mailbox.password_cipher)
+    }
+  })
 }
 
 function getClientFromCredentials(user: string, pass: string) {
