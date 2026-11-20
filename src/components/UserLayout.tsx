@@ -19,6 +19,8 @@ import {logout, useAuth} from "../services/authService.ts";
 import type {Folder} from "../models/mailbox.model.ts";
 import {loadMailboxes, resetMailboxes, useUserMailboxes} from "../stores/UserMailbox.store.ts";
 import {resetMessages} from "../stores/Messages.store.ts";
+import {openCompose, resetCompose} from "../stores/Compose.store.ts";
+import ComposePanel from "./compose/ComposePanel.tsx";
 
 const FOLDER_ORDER = ["\\Inbox", "\\Drafts", "\\Sent", "\\Junk", "\\Trash", "\\Archive"];
 
@@ -46,6 +48,7 @@ export default function UserLayout() {
     await logout()
     resetMailboxes()
     resetMessages()
+    resetCompose()
     navigate("/login")
   }
 
@@ -71,7 +74,7 @@ export default function UserLayout() {
       <Sidebar open={menuOpen}>
         <Brand>Mail</Brand>
         <SidebarNav>
-          <Button icon="pencil" iconType="outline" variant="primary">Compose</Button>
+          <Button icon="pencil" iconType="outline" variant="primary" onClick={() => { openCompose(); setMenuOpen(false) }}>Compose</Button>
           <Divider orientation="horizontal"/>
           <NavLink to="/mail/all" className={navClass} onClick={() => setMenuOpen(false)}>
             All Inboxes
@@ -117,6 +120,7 @@ export default function UserLayout() {
           <Outlet />
         </Page>
       </Content>
+      <ComposePanel />
     </AppShell>
   );
 }
