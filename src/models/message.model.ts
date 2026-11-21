@@ -6,6 +6,9 @@ export interface Message {
   to: MessageAddressObject[],
   date: string | Date | undefined,
   seen: boolean,
+  flagged: boolean,
+  // only set where messages come from several folders (the starred view)
+  folder?: string,
   mailboxID: string
 }
 
@@ -34,5 +37,5 @@ export interface AttachmentInfo {
 
 // mirrors backend/utils/messageActions.ts
 export type MessageAction =
-  | {action: "delete" | "read" | "unread" | "trash"; actionOptions?: {}}
+  | {action: "delete" | "read" | "unread" | "trash" | "star" | "unstar"; actionOptions?: {}}
   | {action: "move"; actionOptions: {to: string}}

@@ -1,0 +1,72 @@
+/* folder tree in the sidebar */
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.folder-row .nav-link {
+  flex: 1;
+  min-width: 0;
+}
+
+/* nested folders get the same left line as the folder list itself */
+.folder-children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 12px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.folder-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.folder-toggle:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+/* non-selectable parent like [Gmail]: looks like a nav link, toggles on click */
+.sidebar-group-items .nav-link.folder-group {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-group-items .nav-link.folder-group:hover {
+  background: var(--surface);
+}
+
+.folder-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-chevron {
+  transition: transform 0.15s;
+}
+
+.folder-chevron.open {
+  transform: rotate(90deg);
+}

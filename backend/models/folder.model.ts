@@ -7,3 +7,8 @@ export interface Folder {
   messages: number,
   unseen: number
 }
+export interface FolderStatus {
+  path: string,
+  messages: number,
+  unseen: number
+}

@@ -3,26 +3,40 @@ import {mailserver} from "../mailserver/api";
 import {randomUUID, UUID} from "node:crypto";
 import {decrypt, encrypt} from "../utils/hash";
 import {simpleParser, Source} from "mailparser";
-import {MailboxRecord} from "../models/mailbox.model";
-import {ImapFlow} from "imapflow";
+import {MailboxRecord, MailServerConfig, ServerEndpoint} from "../models/mailbox.model";
+import {FetchMessageObject, ImapFlow} from "imapflow";
 import {env} from "../config/env";
 import {Message, MessageDetail} from "../models/message.model";
-import {Folder} from "../models/folder.model";
+import {Folder, FolderStatus} from "../models/folder.model";
 import {MessageAction} from "../utils/messageActions";
 import {createTransport} from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer";
 import {DraftContent, OutgoingMessage} from "../models/message.model";
 
-export async function loginMailbox(email: string, password: string, userid: UUID) {
-  const client = getClientFromCredentials(email, password)
+export async function loginMailbox(email: string, password: string, userid: UUID, server?: MailServerConfig) {
+  const login = server?.username || email
+  const client = new ImapFlow({...imapOptions(server?.imap), auth: {user: login, pass: password}})
   try {
     await client.connect()
+
+    // external servers: check sending works too, so a wrong SMTP setting shows up now and not on the first send
+    if(server) {
+      await createTransport({...smtpOptions(server.smtp), auth: {user: login, pass: password}}).verify()
+    }
+
     const connection = getConnection();
-    await connection.query("INSERT INTO mailbox (id, user_id, email, password_cipher) VALUES (:id, :user_id, :email, :password_cipher)", {
+    await connection.query("INSERT INTO mailbox (id, user_id, email, username, password_cipher, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure) VALUES (:id, :user_id, :email, :username, :password_cipher, :imap_host, :imap_port, :imap_secure, :smtp_host, :smtp_port, :smtp_secure)", {
       id: randomUUID(),
       user_id: userid,
       email: email,
-      password_cipher: encrypt(password)
+      username: server?.username ?? null,
+      password_cipher: encrypt(password),
+      imap_host: server?.imap.host ?? null,
+      imap_port: server?.imap.port ?? null,
+      imap_secure: server ? Number(server.imap.secure) : null,
+      smtp_host: server?.smtp.host ?? null,
+      smtp_port: server?.smtp.port ?? null,
+      smtp_secure: server ? Number(server.smtp.secure) : null,
     })
     return true
   } catch (e: any) {
@@ -38,6 +52,12 @@ export async function loginMailbox(email: string, password: string, userid: UUID
 export async function logoutMailbox(email: string, userid: UUID) {
   try {
     const connection = getConnection();
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE email = :email AND user_id = :user_id", {
+      user_id: userid,
+      email: email
+    })
+    for(const row of rows) await closeImapClient(row.id)
+
     await connection.query("DELETE FROM mailbox WHERE email = :email AND user_id = :user_id", {
       user_id: userid,
       email: email
@@ -59,34 +79,35 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
     if(rows.length > 0) {
 
       const mailboxRecord = rows[0];
-      const client = getClientFromMailbox(mailboxRecord)
+      const client = await getImapClient(mailboxRecord)
 
-      await client.connect()
       const lock = await client.getMailboxLock(folder)
       try {
         const messages: Message[] = [];
 
         const total = client.mailbox ? client.mailbox.exists : 0;
-        const end = total - offset;
-        if (end > 0) {
-          const from = Math.max(1, end - limit + 1);
-          for await (const msg of client.fetch(`${from}:${end}`, {uid: true, envelope: true, flags: true, source: { start: 0, maxLength: 8192 }, })) {
-            messages.push({
-              uid: msg.uid,
-              subject: msg.envelope?.subject,
-              preview: await getPreview(msg.source),
-              from: msg.envelope?.from?.[0],
-              to: msg.envelope?.to ?? [],
-              date: msg.envelope?.date,
-              seen: msg.flags?.has("\\Seen") ?? false,
-              mailboxID: mailboxid
-            });
+        if (total === 0) return messages;
+
+        // sort on received date instead of sequence number, a moved message gets the highest
+        // sequence number in its new folder but keeps its internal date.
+        // Only the newest part of the folder is checked, all of Gmail's All Mail would be far too slow
+        const from = Math.max(1, total - (offset + limit + 200) + 1)
+        const dates: {uid: number, time: number}[] = []
+        for await (const msg of client.fetch(`${from}:*`, {uid: true, internalDate: true})) {
+          dates.push({uid: msg.uid, time: toTime(msg.internalDate)})
+        }
+        dates.sort((a, b) => b.time - a.time || b.uid - a.uid)
+        const page = dates.slice(offset, offset + limit).map(d => d.uid)
+
+        if (page.length > 0) {
+          for await (const msg of client.fetch(page.join(","), LIST_FETCH, {uid: true})) {
+            messages.push(await toMessage(msg, mailboxid));
           }
         }
-        return messages.reverse();
+        // the server returns them in uid order, put them back in date order
+        return messages.sort((a, b) => page.indexOf(a.uid) - page.indexOf(b.uid));
       } finally {
         lock.release();
-        await client.logout().catch(() => {})
       }
     } else {
       return null;
@@ -94,6 +115,79 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
   } catch (error) {
     console.log(error)
     return null;
+  }
+}
+
+// Starred messages from every folder, for servers without a \Flagged folder of their own (Gmail has one).
+// Each message carries its folder, since uids are only unique per folder.
+export async function getStarredMessages(userid: string, mailboxid: string, offset: number, limit: number) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
+      userid,
+      mailboxid
+    })
+    if(rows.length === 0) {
+      return null;
+    }
+
+    const client = await getImapClient(rows[0])
+    const folders = (await client.list()).filter(folder =>
+      !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent") &&
+      folder.specialUse !== "\\Trash" && folder.specialUse !== "\\Junk"
+    )
+
+    const starred: {folder: string, uid: number, time: number}[] = []
+    for(const folder of folders) {
+      const lock = await client.getMailboxLock(folder.path)
+      try {
+        const uids = await client.search({flagged: true}, {uid: true})
+        if(!uids || uids.length === 0) continue
+        for await (const msg of client.fetch(uids.join(","), {uid: true, internalDate: true}, {uid: true})) {
+          starred.push({folder: folder.path, uid: msg.uid, time: toTime(msg.internalDate)})
+        }
+      } finally {
+        lock.release()
+      }
+    }
+
+    starred.sort((a, b) => b.time - a.time || b.uid - a.uid)
+    const page = starred.slice(offset, offset + limit)
+
+    const messages: Message[] = []
+    for(const folder of new Set(page.map(p => p.folder))) {
+      const uids = page.filter(p => p.folder === folder).map(p => p.uid)
+      const lock = await client.getMailboxLock(folder)
+      try {
+        for await (const msg of client.fetch(uids.join(","), LIST_FETCH, {uid: true})) {
+          messages.push({...await toMessage(msg, mailboxid), folder})
+        }
+      } finally {
+        lock.release()
+      }
+    }
+
+    const order = (m: Message) => page.findIndex(p => p.folder === m.folder && p.uid === m.uid)
+    return messages.sort((a, b) => order(a) - order(b))
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+const LIST_FETCH = {uid: true, envelope: true, flags: true, source: {start: 0, maxLength: 8192}} as const
+
+async function toMessage(msg: FetchMessageObject, mailboxid: string): Promise<Message> {
+  return {
+    uid: msg.uid,
+    subject: msg.envelope?.subject,
+    preview: await getPreview(msg.source),
+    from: msg.envelope?.from?.[0],
+    to: msg.envelope?.to ?? [],
+    date: msg.envelope?.date,
+    seen: msg.flags?.has("\\Seen") ?? false,
+    flagged: msg.flags?.has("\\Flagged") ?? false,
+    mailboxID: mailboxid
   }
 }
 
@@ -117,30 +211,119 @@ export async function getFolders(userid: string, mailboxid: string) {
   }
 
   const mailbox = mailboxes.filter(mailbox => mailbox.id === mailboxid)[0]
-  const client = getClientFromMailbox(mailbox)
-
-  try {
-
-    await client.connect()
-
-    const folderList = await client.list({ statusQuery: { messages: true, unseen: true } })
-    const folders: Folder[] = []
-
-    folderList.map(folder => folders.push({
-      path: folder.path,
-      name: folder.name,
-      specialUse: folder.specialUse,
-      parentPath: folder.parentPath,
-      selectable: !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent"),
-      messages: folder.status?.messages ?? 0,
-      unseen: folder.status?.unseen ?? 0,
-    }))
-
-    return folders
-  } finally {
-    await client.logout().catch(() => {})
+  if(!mailbox) {
+    return null;
   }
 
+  // no counts here: servers without LIST-STATUS (Gmail) need a STATUS per folder, which takes seconds.
+  // They come from getFolderStatus, which the frontend loads afterwards
+  const client = await getImapClient(mailbox)
+  const folderList = await client.list()
+  const folders: Folder[] = []
+
+  folderList.map(folder => folders.push({
+    path: folder.path,
+    name: folder.name,
+    specialUse: folder.specialUse,
+    parentPath: folder.parentPath,
+    selectable: !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent"),
+    messages: 0,
+    unseen: 0,
+  }))
+
+  return folders
+}
+
+// true, "exists", "invalid" (name has the delimiter or parent can't hold folders) or null on errors
+export async function createFolder(userid: string, mailboxid: string, name: string, parent?: string) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
+      userid,
+      mailboxid
+    })
+    if(rows.length === 0) {
+      return null;
+    }
+
+    const client = await getImapClient(rows[0])
+    const folders = await client.list()
+    const delimiter = folders[0]?.delimiter || "/"
+
+    // a typed "a/b" would quietly create a nested folder
+    if(name.includes(delimiter)) return "invalid"
+
+    if(parent) {
+      const parentFolder = folders.find(f => f.path === parent)
+      // e.g. Gmail doesn't allow folders under [Gmail]
+      if(!parentFolder || parentFolder.flags.has("\\Noselect") || parentFolder.flags.has("\\NonExistent")) return "invalid"
+    }
+
+    const path = parent ? parent + delimiter + name : name
+    if(folders.some(f => f.path.toLowerCase() === path.toLowerCase())) return "exists"
+
+    await client.mailboxCreate(parent ? [parent, name] : name)
+    return true
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+const PROTECTED_FOLDERS = ["\\Sent", "\\Drafts", "\\Trash", "\\Junk", "\\Archive", "\\All", "\\Flagged", "\\Important"]
+
+// true, "protected" (INBOX/special folders), "has-children", "missing" or null on errors
+export async function deleteFolder(userid: string, mailboxid: string, path: string) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
+      userid,
+      mailboxid
+    })
+    if(rows.length === 0) {
+      return null;
+    }
+
+    const client = await getImapClient(rows[0])
+    const folders = await client.list()
+    const folder = folders.find(f => f.path === path)
+
+    if(!folder) return "missing"
+    if(path.toUpperCase() === "INBOX" || (folder.specialUse && PROTECTED_FOLDERS.includes(folder.specialUse))) return "protected"
+    if(folders.some(f => f.parentPath === path)) return "has-children"
+
+    await client.mailboxDelete(path)
+    return true
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
+}
+
+export async function getFolderStatus(userid: string, mailboxid: string) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
+      userid,
+      mailboxid
+    })
+    if(rows.length > 0) {
+      const client = await getImapClient(rows[0])
+      const folderList = await client.list({ statusQuery: { messages: true, unseen: true } })
+
+      const status: FolderStatus[] = folderList.map(folder => ({
+        path: folder.path,
+        messages: folder.status?.messages ?? 0,
+        unseen: folder.status?.unseen ?? 0,
+      }))
+      return status
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.log(error)
+    return null;
+  }
 }
 
 export async function getAllMessages(userid: string, offset: number, limit: number) {
@@ -171,9 +354,8 @@ export async function getMessage(userid: string, mailbox: string, folder: string
     if(rows.length > 0) {
 
       const mailboxRecord = rows[0];
-      const client = getClientFromMailbox(mailboxRecord)
+      const client = await getImapClient(mailboxRecord)
 
-      await client.connect()
       const lock = await client.getMailboxLock(folder)
       try {
 
@@ -201,6 +383,7 @@ export async function getMessage(userid: string, mailbox: string, folder: string
           to: msg.envelope?.to ?? [],
           date: msg.envelope?.date,
           seen: msg.flags?.has("\\Seen") ?? false,
+          flagged: msg.flags?.has("\\Flagged") ?? false,
           mailboxID: mailbox,
           body: {
             text: parsed.text,
@@ -213,7 +396,6 @@ export async function getMessage(userid: string, mailbox: string, folder: string
         return message;
       } finally {
         lock.release();
-        await client.logout().catch(() => {})
       }
     } else {
       return null;
@@ -235,17 +417,23 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
     if(rows.length > 0) {
 
       const mailboxRecord = rows[0];
-      const client = getClientFromMailbox(mailboxRecord)
+      const client = await getImapClient(mailboxRecord)
 
-      await client.connect()
       const lock = await client.getMailboxLock(folder)
+      let restoreFlags: (() => Promise<void>) | undefined
       try {
         switch (action.action) {
           case "trash":
-            await client.messageMove(messageID, "Trash", {uid: true})
+            restoreFlags = await moveKeepingFlags(client, String(messageID), await findSpecialFolder(client, "\\Trash", "Trash"))
             break
           case "read":
             await client.messageFlagsAdd(messageID, ["\\Seen"], {uid: true})
+            break;
+          case "star":
+            await client.messageFlagsAdd(messageID, ["\\Flagged"], {uid: true})
+            break;
+          case "unstar":
+            await client.messageFlagsRemove(messageID, ["\\Flagged"], {uid: true})
             break;
           case "unread":
             await client.messageFlagsRemove(messageID, ["\\Seen"], {uid: true})
@@ -257,7 +445,7 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
             const folders = await client.list()
 
             if(folders.find(folder => folder.path === action.actionOptions.to)) {
-              await client.messageMove(messageID, action.actionOptions.to, {uid: true})
+              restoreFlags = await moveKeepingFlags(client, String(messageID), action.actionOptions.to)
             } else {
               return null
             }
@@ -265,7 +453,7 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
         }
       } finally {
         lock.release();
-        await client.logout().catch(() => {})
+        await restoreFlags?.().catch(console.log)
       }
       return true;
     } else {
@@ -293,10 +481,10 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
 
         if(!mailboxRecord) return null;
 
-        const client = getClientFromMailbox(mailboxRecord)
+        const client = await getImapClient(mailboxRecord)
 
-        await client.connect()
         const lock = await client.getMailboxLock(folder)
+        let restoreFlags: (() => Promise<void>) | undefined
         try {
           switch (action.action) {
             case "delete":
@@ -308,14 +496,20 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
             case "unread":
               await client.messageFlagsRemove([messages[i].ids].flat().join(","), ["\\Seen"], {uid: true})
               break;
+            case "star":
+              await client.messageFlagsAdd([messages[i].ids].flat().join(","), ["\\Flagged"], {uid: true})
+              break;
+            case "unstar":
+              await client.messageFlagsRemove([messages[i].ids].flat().join(","), ["\\Flagged"], {uid: true})
+              break;
             case "trash":
-              await client.messageMove([messages[i].ids].flat().join(","), "Trash", {uid: true})
+              restoreFlags = await moveKeepingFlags(client, [messages[i].ids].flat().join(","), await findSpecialFolder(client, "\\Trash", "Trash"))
               break
             case "move": {
               if (messages.length > 1) return null;
               const folders = await client.list()
               if (folders.find(folder => folder.path === action.actionOptions.to)) {
-                await client.messageMove(messages[i].ids, action.actionOptions.to, {uid: true})
+                restoreFlags = await moveKeepingFlags(client, messages[i].ids.join(","), action.actionOptions.to)
               } else {
                 return null;
               }
@@ -324,7 +518,7 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
           }
         } finally {
           lock.release();
-          await client.logout().catch(() => {})
+          await restoreFlags?.().catch(console.log)
         }
 
       }
@@ -361,9 +555,8 @@ export async function sendMessage(userid: string, mailbox: string, message: Outg
       })
 
       // the mail is out at this point, so a failed copy to Sent or draft cleanup shouldn't fail the request
-      const client = getClientFromMailbox(mailboxRecord)
       try {
-        await client.connect()
+        const client = await getImapClient(mailboxRecord)
         const sentPath = await findSpecialFolder(client, "\\Sent", "Sent")
         await client.append(sentPath, raw, ["\\Seen"])
 
@@ -378,8 +571,6 @@ export async function sendMessage(userid: string, mailbox: string, message: Outg
         }
       } catch (error) {
         console.log(error)
-      } finally {
-        await client.logout().catch(() => {})
       }
       return true;
     } else {
@@ -402,31 +593,26 @@ export async function saveDraft(userid: string, mailbox: string, draft: DraftCon
 
       const mailboxRecord = rows[0];
       const raw = await buildRaw(mailboxRecord.email, draft, true)
-      const client = getClientFromMailbox(mailboxRecord)
+      const client = await getImapClient(mailboxRecord)
 
-      await client.connect()
-      try {
-        const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
-        const result = await client.append(draftsPath, raw, ["\\Draft", "\\Seen"])
+      const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
+      const result = await client.append(draftsPath, raw, ["\\Draft", "\\Seen"])
 
-        // replace the previous version of this draft
-        if(draftUid) {
-          const lock = await client.getMailboxLock(draftsPath)
-          try {
-            await client.messageDelete(String(draftUid), {uid: true})
-          } finally {
-            lock.release()
-          }
+      // replace the previous version of this draft
+      if(draftUid) {
+        const lock = await client.getMailboxLock(draftsPath)
+        try {
+          await client.messageDelete(String(draftUid), {uid: true})
+        } finally {
+          lock.release()
         }
-
-        if(!result || !result.uid) {
-          console.log("Draft saved but server did not return a uid (no UIDPLUS?)")
-          return null
-        }
-        return result.uid
-      } finally {
-        await client.logout().catch(() => {})
       }
+
+      if(!result || !result.uid) {
+        console.log("Draft saved but server did not return a uid (no UIDPLUS?)")
+        return null
+      }
+      return result.uid
     } else {
       return null;
     }
@@ -446,19 +632,14 @@ export async function deleteDraft(userid: string, mailbox: string, draftUid: num
     if(rows.length > 0) {
 
       const mailboxRecord = rows[0];
-      const client = getClientFromMailbox(mailboxRecord)
+      const client = await getImapClient(mailboxRecord)
 
-      await client.connect()
+      const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
+      const lock = await client.getMailboxLock(draftsPath)
       try {
-        const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
-        const lock = await client.getMailboxLock(draftsPath)
-        try {
-          await client.messageDelete(String(draftUid), {uid: true})
-        } finally {
-          lock.release()
-        }
+        await client.messageDelete(String(draftUid), {uid: true})
       } finally {
-        await client.logout().catch(() => {})
+        lock.release()
       }
       return true;
     } else {
@@ -489,41 +670,134 @@ async function findSpecialFolder(client: ImapFlow, specialUse: string, fallback:
   return folders.find(folder => folder.specialUse === specialUse)?.path ?? fallback
 }
 
+const KEPT_FLAGS = ["\\Seen", "\\Flagged", "\\Answered"]
+
+// Moves messages (uids) out of the folder that's currently locked and returns a function that
+// puts their flags back in the target folder, in case the server dropped them on the move.
+// Call it after releasing the lock: imapflow waits for the current lock before giving out the next one.
+async function moveKeepingFlags(client: ImapFlow, uids: string, to: string) {
+  const flags = new Map<number, string[]>()
+  for await (const msg of client.fetch(uids, {uid: true, flags: true}, {uid: true})) {
+    const kept = KEPT_FLAGS.filter(f => msg.flags?.has(f))
+    if(kept.length > 0) flags.set(msg.uid, kept)
+  }
+
+  const result = await client.messageMove(uids, to, {uid: true})
+
+  return async () => {
+    if(!result || !result.uidMap || flags.size === 0) return
+    const lock = await client.getMailboxLock(to)
+    try {
+      for(const [oldUid, kept] of flags) {
+        const newUid = result.uidMap.get(oldUid)
+        if(newUid) await client.messageFlagsAdd(String(newUid), kept, {uid: true})
+      }
+    } finally {
+      lock.release()
+    }
+  }
+}
+
 function getTransportFromMailbox(mailbox: MailboxRecord) {
   return createTransport({
-    host: env.mail.smtp.host,
-    port: env.mail.smtp.port,
-    secure: false,
+    ...smtpOptions(recordEndpoint(mailbox.smtp_host, mailbox.smtp_port, mailbox.smtp_secure)),
     auth: {
-      user: mailbox.email,
+      user: mailbox.username || mailbox.email,
       pass: decrypt(mailbox.password_cipher)
     }
   })
 }
 
-function getClientFromCredentials(user: string, pass: string) {
-  return new ImapFlow({
-    host: env.mail.imap.host,
-    port: env.mail.imap.port,
-    secure: true,
-    auth: {
-      user,
-      pass
+// One open IMAP connection per mailbox, so requests don't each pay for TLS + login
+// (1-2s against Gmail). imapflow queues mailbox locks, so requests can share it.
+const IDLE_TIMEOUT = 5 * 60 * 1000
+const imapClients = new Map<string, {client: Promise<ImapFlow>, timer?: NodeJS.Timeout}>()
 
+async function getImapClient(mailbox: MailboxRecord) {
+  const cached = imapClients.get(mailbox.id)
+  if(cached) {
+    const client = await cached.client.catch(() => null)
+    if(client?.usable) {
+      touchImapClient(mailbox.id)
+      return client
     }
-  })
-}
+    imapClients.delete(mailbox.id)
+  }
 
-function getClientFromMailbox(mailbox: MailboxRecord) {
-  return new ImapFlow({
-    host: env.mail.imap.host,
-    port: env.mail.imap.port,
-    secure: true,
+  const client = new ImapFlow({
+    ...imapOptions(recordEndpoint(mailbox.imap_host, mailbox.imap_port, mailbox.imap_secure)),
     auth: {
-      user: mailbox.email,
+      user: mailbox.username || mailbox.email,
       pass: decrypt(mailbox.password_cipher)
     }
   })
+  // without an error listener a dropped connection would crash the process
+  client.on("error", error => {
+    console.log(error)
+    dropImapClient(mailbox.id, client)
+  })
+  client.on("close", () => dropImapClient(mailbox.id, client))
+
+  const connecting = client.connect().then(() => client)
+  imapClients.set(mailbox.id, {client: connecting})
+  try {
+    await connecting
+  } catch (error) {
+    dropImapClient(mailbox.id, client)
+    throw error
+  }
+  touchImapClient(mailbox.id)
+  return client
+}
+
+// (re)start the idle timer, the connection is closed after 5 minutes without use
+function touchImapClient(mailboxid: string) {
+  const entry = imapClients.get(mailboxid)
+  if(!entry) return
+  clearTimeout(entry.timer)
+  entry.timer = setTimeout(() => closeImapClient(mailboxid), IDLE_TIMEOUT)
+}
+
+// only remove the entry when it still belongs to this client, a newer one may have replaced it
+function dropImapClient(mailboxid: string, client: ImapFlow) {
+  const entry = imapClients.get(mailboxid)
+  if(!entry) return
+  entry.client.then(c => {
+    if(c === client && imapClients.get(mailboxid) === entry) {
+      clearTimeout(entry.timer)
+      imapClients.delete(mailboxid)
+    }
+  }).catch(() => {
+    if(imapClients.get(mailboxid) === entry) imapClients.delete(mailboxid)
+  })
+}
+
+async function closeImapClient(mailboxid: string) {
+  const entry = imapClients.get(mailboxid)
+  if(!entry) return
+  clearTimeout(entry.timer)
+  imapClients.delete(mailboxid)
+  const client = await entry.client.catch(() => null)
+  await client?.logout().catch(() => {})
+}
+
+// undefined = the server from .env
+function recordEndpoint(host: string | null, port: number | null, secure: number | null): ServerEndpoint | undefined {
+  if(!host || !port) return undefined
+  return {host, port, secure: secure === 1}
+}
+
+function imapOptions(endpoint?: ServerEndpoint) {
+  return endpoint
+    ? {host: endpoint.host, port: endpoint.port, secure: endpoint.secure}
+    : {host: env.mail.imap.host, port: env.mail.imap.port, secure: true}
+}
+
+function smtpOptions(endpoint?: ServerEndpoint) {
+  // external STARTTLS servers: refuse to continue without TLS
+  return endpoint
+    ? {host: endpoint.host, port: endpoint.port, secure: endpoint.secure, requireTLS: !endpoint.secure}
+    : {host: env.mail.smtp.host, port: env.mail.smtp.port, secure: false}
 }
 
 function toTime(date: string | Date | undefined) {

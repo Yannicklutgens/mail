@@ -9,8 +9,27 @@ export interface Mailbox {
 export interface UserMailbox {
   email: string;
   id: UUID;
+  // imap host for mailboxes on another server, undefined for our own server
+  server?: string;
   folders: Folder[]
 }
+
+export interface ServerEndpoint {
+  host: string;
+  port: number;
+  // true = SSL/TLS (993 / 465), false = STARTTLS
+  secure: boolean;
+}
+
+export interface MailServerConfig {
+  username?: string;
+  imap: ServerEndpoint;
+  smtp: ServerEndpoint;
+}
+
+export type AutoconfigResult =
+  | {type: "local"}
+  | {type: "external", server: MailServerConfig}
 
 export interface Folder {
   path: string,
@@ -21,3 +40,12 @@ export interface Folder {
   messages: number,
   unseen: number
 }
+
+// counts are loaded separately from the folder list, they're slow on servers like Gmail
+export interface FolderStatus {
+  path: string,
+  messages: number,
+  unseen: number
+}
+// folder key of the in-app starred view, for mailboxes without a \Flagged folder (Gmail has its own)
+export const STARRED = "starred"

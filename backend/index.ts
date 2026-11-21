@@ -14,6 +14,14 @@ app.use(cors({
   credentials: true
 }))
 
+// nginx forwards /api/... unchanged (so encoded folder paths like [Gmail]%2FDrafts survive), drop the prefix here
+app.use((req, _res, next) => {
+  if(req.url === "/api" || req.url.startsWith("/api/") || req.url.startsWith("/api?")) {
+    req.url = req.url.slice(4) || "/";
+  }
+  next();
+});
+
 app.use(express.json());
 app.use(cookieParser())
 

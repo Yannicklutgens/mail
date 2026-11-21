@@ -1,6 +1,6 @@
 import type {UserMailboxState} from "../models/state.model.ts";
 import type {UserMailbox} from "../models/mailbox.model.ts";
-import {getMailboxes} from "../services/mailboxUserService.ts";
+import {getFolderStatus, getMailboxes} from "../services/mailboxUserService.ts";
 import {useSyncExternalStore} from "react";
 
 let state: UserMailboxState = {
@@ -27,6 +27,8 @@ export function loadMailboxes(): Promise<boolean> {
           mailboxes,
           status: "loaded"
         })
+        // counts fill in afterwards, so a slow mailbox doesn't hold up the sidebar
+        mailboxes.forEach(m => loadFolderStatus(m.id))
         return true;
       } else {
         setState({
@@ -42,6 +44,25 @@ export function loadMailboxes(): Promise<boolean> {
   return bootstrapPromise;
 }
 
+// merge message/unseen counts into the current state, the mailbox list may have changed in the meantime
+export async function loadFolderStatus(mailboxId: string) {
+  const status = await getFolderStatus(mailboxId)
+  if (!status) return false
+
+  const byPath = new Map(status.map(s => [s.path, s]))
+  setState({
+    ...state,
+    mailboxes: state.mailboxes.map(m => m.id !== mailboxId ? m : {
+      ...m,
+      folders: m.folders.map(f => {
+        const s = byPath.get(f.path)
+        return s ? {...f, messages: s.messages, unseen: s.unseen} : f
+      })
+    })
+  })
+  return true
+}
+
 // "\\Sent", "\\Drafts", ... for a folder path, falling back to the folder name for servers without special-use flags
 export function getFolderSpecialUse(mailboxes: UserMailbox[], mailboxId: string | undefined, path: string | undefined) {
   if (!path) return undefined
@@ -50,6 +71,7 @@ export function getFolderSpecialUse(mailboxes: UserMailbox[], mailboxId: string 
   const name = path.toLowerCase()
   if (name === "sent") return "\\Sent"
   if (name === "drafts") return "\\Drafts"
+  if (name === "trash") return "\\Trash"
   return undefined
 }
 

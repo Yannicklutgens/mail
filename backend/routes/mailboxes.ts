@@ -6,17 +6,22 @@ import {isValidAddress, optional, validateRequest} from "../utils/validation";
 import {validateAction} from "../utils/messageActions";
 import {
   bulkUpdateMessages,
+  createFolder,
+  deleteFolder,
   deleteDraft,
   getAllMessages,
   getFolders,
+  getFolderStatus,
   getMailboxes,
+  getStarredMessages,
   getMessages,
   loginMailbox,
   logoutMailbox,
   saveDraft,
   sendMessage,
 } from "../services/mailboxUserService";
-import {UserMailbox} from "../models/mailbox.model";
+import {MailServerConfig, UserMailbox} from "../models/mailbox.model";
+import {findServerConfig} from "../services/mailAutoconfigService";
 import {isUUID} from "../utils/uuid";
 import {MessagesHandler} from "./messages";
 
@@ -26,12 +31,19 @@ MailboxesRouter.use(requireAuth, requireRole(Role.USER))
 
 MailboxesRouter.use("/:mailboxid/:folder/messages/", MessagesHandler);
 
+interface LoginInput { email: string, password: string, server?: MailServerConfig }
+
 MailboxesRouter.post("/login", async (req: Request, res: Response) => {
 
-  const {data, error} = validateRequest({email: "email", password: "password"}, req.body);
+  // "email" only allows addresses we'd create ourselves, external providers need the looser check
+  const {data, error} = validateRequest<LoginInput>({
+    email: (v: any) => typeof v === "string" && isValidAddress(v.trim()),
+    password: "password",
+    server: optional(isServerConfig)
+  }, req.body);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  if(await loginMailbox(data.email, data.password, res.locals.user.id)) {
+  if(await loginMailbox(data.email.trim().toLowerCase(), data.password, res.locals.user.id, data.server)) {
     return res.status(200).json({message: "Login success"})
   } else {
     return res.status(500).json({message: "Failed to login"})
@@ -49,28 +61,98 @@ MailboxesRouter.post("/logout", async (req: Request, res: Response) => {
   }
 })
 
-MailboxesRouter.get("/:mailboxid", async (req: Request, res: Response) => {
-  if(req.params.mailboxid === "all") {
-    const {data, error} = validateRequest({offset: "uint", limit: "number"}, req.query);
-    if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+// IMAP/SMTP settings for an address, so the add mailbox form can fill them in.
+// Has to stay above "/:mailboxid", which would otherwise catch it.
+MailboxesRouter.get("/autoconfig", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<{email: string}>({
+    email: (v: any) => typeof v === "string" && isValidAddress(v.trim())
+  }, req.query);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-    const messages = await getAllMessages(res.locals.user.id, data.offset, data.limit)
-    if(!messages) {
-      return res.status(500).json({message: "Internal server error"})
-    } else {
-      return res.status(200).json(messages)
-    }
+  const config = await findServerConfig(data.email.trim())
+  if(config) {
+    return res.status(200).json(config)
+  } else {
+    return res.status(404).json({message: "No settings found"})
   }
+})
 
+MailboxesRouter.get("/all", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest({offset: "uint", limit: "number"}, req.query);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const messages = await getAllMessages(res.locals.user.id, data.offset, data.limit)
+  if(!messages) {
+    return res.status(500).json({message: "Internal server error"})
+  } else {
+    return res.status(200).json(messages)
+  }
+})
+
+// starred messages from all folders, for servers without a \Flagged folder of their own
+MailboxesRouter.get("/:mailboxid/starred", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest({mailboxid: "uuid", offset: "uint", limit: "number"}, {...req.params, ...req.query});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const messages = await getStarredMessages(res.locals.user.id, data.mailboxid, data.offset, data.limit)
+  if(!messages) {
+    return res.status(500).json({message: "Internal server error"})
+  } else {
+    return res.status(200).json(messages)
+  }
+})
+
+interface CreateFolderInput { mailboxid: string, name: string, parent?: string }
+
+MailboxesRouter.post("/:mailboxid/folders", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<CreateFolderInput>({
+    mailboxid: "uuid",
+    name: (v: any) => typeof v === "string" && v.trim().length > 0 && v.trim().length <= 100,
+    parent: optional("string")
+  }, {...req.params, ...req.body});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const result = await createFolder(res.locals.user.id, data.mailboxid, data.name.trim(), data.parent)
+  if(result === true) {
+    return res.status(200).json({message: "Folder created"})
+  } else if(result === "exists") {
+    return res.status(409).json({message: "Folder already exists"})
+  } else if(result === "invalid") {
+    return res.status(400).json({message: "This folder name or location isn't allowed"})
+  } else {
+    return res.status(500).json({message: "Failed to create folder"})
+  }
+})
+
+MailboxesRouter.delete("/:mailboxid/folders/:folder", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<{mailboxid: string, folder: string}>({mailboxid: "uuid", folder: "string"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const result = await deleteFolder(res.locals.user.id, data.mailboxid, data.folder)
+  if(result === true) {
+    return res.status(200).json({message: "Folder deleted"})
+  } else if(result === "protected") {
+    return res.status(409).json({message: "This folder can't be deleted"})
+  } else if(result === "has-children") {
+    return res.status(409).json({message: "Delete the subfolders first"})
+  } else if(result === "missing") {
+    return res.status(404).json({message: "Folder not found"})
+  } else {
+    return res.status(500).json({message: "Failed to delete folder"})
+  }
+})
+
+// message counts per folder, separate from GET / because servers without LIST-STATUS (Gmail) are slow at it
+MailboxesRouter.get("/:mailboxid/status", async (req: Request, res: Response) => {
   const {data, error} = validateRequest({mailboxid: "uuid"}, req.params);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  const folders = await getFolders(res.locals.user.id, data.mailboxid)
+  const status = await getFolderStatus(res.locals.user.id, data.mailboxid)
 
-  if(!folders) {
+  if(!status) {
     return res.status(500).json({message: "Internal server error"})
   } else {
-    return res.status(200).json(folders)
+    return res.status(200).json(status)
   }
 })
 
@@ -84,6 +166,7 @@ MailboxesRouter.get("/", async (req: Request, res: Response) => {
       mailboxes.map(async mailbox => ({
         email: mailbox.email,
         id: mailbox.id,
+        server: mailbox.imap_host ?? undefined,
         folders: await getFolders(res.locals.user.id, mailbox.id) || []
       }))
     )
@@ -166,6 +249,19 @@ MailboxesRouter.delete("/:mailboxid/drafts/:uid", async (req: Request, res: Resp
     return res.status(500).json({message: "Failed to delete draft"})
   }
 })
+
+function isEndpoint(v: any): boolean {
+  return typeof v === "object" && v !== null &&
+  typeof v.host === "string" && /^[a-z0-9.-]{1,253}$/i.test(v.host) &&
+  Number.isInteger(v.port) && v.port > 0 && v.port <= 65535 &&
+  typeof v.secure === "boolean"
+}
+
+function isServerConfig(v: any): boolean {
+  return typeof v === "object" && v !== null &&
+  (v.username === undefined || (typeof v.username === "string" && v.username.length > 0 && v.username.length <= 255)) &&
+  isEndpoint(v.imap) && isEndpoint(v.smtp)
+}
 
 // min 1 for "to"; cc/bcc may be sent as an empty list
 function isRecipientList(v: any, min: number): boolean {

@@ -8,6 +8,7 @@ import {
   messageKey,
   messagesKey,
   removeCachedMessageDetail,
+  updateCachedMessageDetail,
   updateCachedMessages,
   useMessageDetail
 } from "../../stores/Messages.store.ts";
@@ -26,20 +27,36 @@ export default function ViewMessagePage() {
   const {mailboxes} = useUserMailboxes()
   const specialUse = getFolderSpecialUse(mailboxes, mailbox, folder)
   const showReadState = !hasNoReadState(specialUse)
+  const folderUrl = "/mail/" + mailbox + "/" + encodeURIComponent(folder ?? "")
 
   // drafts open in the compose panel instead (e.g. when the URL is opened directly)
   useEffect(() => {
     if (specialUse !== "\\Drafts" || !message || !mailbox || uid === undefined) return
     openDraft(mailbox, uid, message)
-    navigate("/mail/" + mailbox + "/" + folder, {replace: true})
-  }, [specialUse, message, mailbox, folder, uid, navigate])
+    navigate(folderUrl, {replace: true})
+  }, [specialUse, message, mailbox, uid, navigate, folderUrl])
 
   async function sendUnreadMessage() {
     if (!mailbox || !folder || uid === undefined || !Number.isInteger(uid)) return
     if(await updateMessage(mailbox, folder, uid, {action: "unread"})) {
       updateCachedMessages(messagesKey(mailbox, folder), prev =>
         prev.map(m => m.mailboxID === mailbox && m.uid === uid ? {...m, seen: false} : m))
-      navigate("/mail/" + mailbox + "/" + folder)
+      navigate(folderUrl)
+    }
+  }
+
+  function setFlagged(flagged: boolean) {
+    if (!mailbox || !folder || uid === undefined) return
+    updateCachedMessageDetail(messageKey(mailbox, folder, uid), m => ({...m, flagged}))
+    updateCachedMessages(messagesKey(mailbox, folder), prev =>
+      prev.map(m => m.mailboxID === mailbox && m.uid === uid ? {...m, flagged} : m))
+  }
+
+  async function sendStarMessage(flagged: boolean) {
+    if (!mailbox || !folder || uid === undefined || !Number.isInteger(uid)) return
+    setFlagged(flagged)
+    if(!await updateMessage(mailbox, folder, uid, {action: flagged ? "star" : "unstar"})) {
+      setFlagged(!flagged)
     }
   }
 
@@ -49,7 +66,7 @@ export default function ViewMessagePage() {
       removeCachedMessageDetail(messageKey(mailbox, folder, uid))
       updateCachedMessages(messagesKey(mailbox, folder), prev =>
         prev.filter(m => !(m.mailboxID === mailbox && m.uid === uid)))
-      navigate("/mail/" + mailbox + "/" + folder)
+      navigate(folderUrl)
     }
   }
 
@@ -63,8 +80,16 @@ export default function ViewMessagePage() {
       <Panel
         headerStart={
           <>
-            <Button icon="arrow-back" label="Back" iconType="outline" borderless onClick={() => navigate("/mail/" + mailbox + "/" + folder)}/>
+            <Button icon="arrow-back" label="Back" iconType="outline" borderless onClick={() => navigate(folderUrl)}/>
             {showReadState && <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless onClick={() => sendUnreadMessage()} />}
+            <Button
+              icon="star"
+              iconType={message.flagged ? "solid" : "outline"}
+              color={message.flagged ? "warning" : undefined}
+              label={message.flagged ? "Remove star" : "Star"}
+              borderless
+              onClick={() => sendStarMessage(!message.flagged)}
+            />
             <Button icon="trash" label="Move to trash" iconType="outline" borderless onClick={() => sendTrashMessage()} />
           </>
         }

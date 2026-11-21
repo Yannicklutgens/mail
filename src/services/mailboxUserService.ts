@@ -1,5 +1,6 @@
 import {api} from "../api/client.ts";
-import type {Folder, UserMailbox} from "../models/mailbox.model.ts";
+import type {AutoconfigResult, FolderStatus, MailServerConfig, UserMailbox} from "../models/mailbox.model.ts";
+import {STARRED} from "../models/mailbox.model.ts";
 import type {Message, MessageAction, MessageDetail} from "../models/message.model.ts";
 
 export async function getMailboxes() {
@@ -12,10 +13,10 @@ export async function getMailboxes() {
   }
 }
 
-export async function getFolders(mailboxid: string) {
-  const res = await api.get("/mailboxes/" + mailboxid)
+export async function getFolderStatus(mailboxid: string) {
+  const res = await api.get("/mailboxes/" + mailboxid + "/status")
   if(res.status === 200) {
-    const json: Folder[] = await res.json()
+    const json: FolderStatus[] = await res.json()
     return json
   } else {
     return null
@@ -26,8 +27,10 @@ export async function getMessages(mailbox: string, folder: string = "", offset: 
   let res: Response | null = null
   if(mailbox === "all") {
     res = await api.get(`/mailboxes/all?offset=${offset}&limit=${limit}`)
+  } else if(folder === STARRED) {
+    res = await api.get(`/mailboxes/${mailbox}/starred?offset=${offset}&limit=${limit}`)
   } else {
-    res = await api.get(`/mailboxes/${mailbox}/${folder}/messages?offset=${offset}&limit=${limit}`)
+    res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages?offset=${offset}&limit=${limit}`)
   }
   if(res.status === 200) {
     const json: Message[] = await res.json()
@@ -38,7 +41,7 @@ export async function getMessages(mailbox: string, folder: string = "", offset: 
 }
 
 export async function getMessage(mailbox: string, folder: string, message: number) {
-  const res = await api.get(`/mailboxes/${mailbox}/${folder}/messages/${message}`)
+  const res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/${message}`)
   if(res.status === 200) {
     const json: MessageDetail = await res.json()
     return json
@@ -57,20 +60,47 @@ export async function bulkUpdateMessages(folder: string, messages: {mailbox: str
 }
 
 export async function deleteMessage(mailbox: string, folder: string, message: number) {
-  const res = await api.delete(`/mailboxes/${mailbox}/${folder}/messages/${message}`)
+  const res = await api.delete(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/${message}`)
   return res.status === 200
 }
 
 export async function updateMessage(mailbox: string, folder: string, message: number, action: MessageAction) {
-  const res = await api.put(`/mailboxes/${mailbox}/${folder}/messages/${message}`, action)
+  const res = await api.put(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/${message}`, action)
   return res.status === 200
 }
 
-export async function addMailbox(email: string, password: string) {
+export async function addMailbox(email: string, password: string, server?: MailServerConfig) {
   const res = await api.post("/mailboxes/login", {
-    email, password
+    email, password, server
   })
   return res.status === 200
+}
+
+export async function createFolder(mailbox: string, name: string, parent?: string) {
+  const res = await api.post(`/mailboxes/${mailbox}/folders`, {name, parent})
+  return folderResult(res)
+}
+
+export async function deleteFolder(mailbox: string, path: string) {
+  const res = await api.delete(`/mailboxes/${mailbox}/folders/${encodeURIComponent(path)}`)
+  return folderResult(res)
+}
+
+// ok, or the backend's reason ("Folder already exists", "Delete the subfolders first", ...)
+async function folderResult(res: Response): Promise<{ok: boolean, message?: string}> {
+  if (res.status === 200) return {ok: true}
+  const json: {message?: string} = await res.json().catch(() => ({}))
+  return {ok: false, message: json.message}
+}
+
+export async function getAutoconfig(email: string) {
+  const res = await api.get(`/mailboxes/autoconfig?email=${encodeURIComponent(email)}`)
+  if(res.status === 200) {
+    const json: AutoconfigResult = await res.json()
+    return json
+  } else {
+    return null
+  }
 }
 
 export async function removeMailbox(email: string) {

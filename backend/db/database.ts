@@ -15,6 +15,10 @@ const pool: Pool = createPool({
     namedPlaceholders: true,
     multipleStatements: true
 });
+
+// Run in order after init.sql, each one only once (tracked in _setup_log)
+const MIGRATIONS = ["002_mailbox_servers"];
+
 export function getConnection(): Pool {
     return pool;
 }
@@ -38,8 +42,26 @@ export async function runSetupIfNeeded(): Promise<void> {
 
     if (alreadyRan.length > 0) {
         console.log("DB setup already applied, skipping");
-        return;
+    } else {
+        await runInitialSetup();
     }
+
+    for (const script of MIGRATIONS) {
+        await runMigration(script);
+    }
+}
+
+async function runMigration(name: string) {
+    const ran = await pool.query("SELECT 1 FROM _setup_log WHERE script_name = ?", [name]);
+    if (ran.length > 0) return;
+
+    const sql = readFileSync(path.join(__dirname, `../db/migrations/${name}.sql`), "utf8");
+    console.log(`Applying migration ${name}...`);
+    await pool.query(sql);
+    await pool.query("INSERT INTO _setup_log (script_name) VALUES (?)", [name]);
+}
+
+async function runInitialSetup() {
 
     const sqlPath = path.join(__dirname, "../db/migrations/init.sql");
     const sql = readFileSync(sqlPath, "utf8");

@@ -62,7 +62,7 @@ MessagesHandler.put("/:message", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<MessageInput>({mailboxid: "uuid", folder: "string", message: "number"}, req.params);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
   // delete has its own route
-  const {data: action, error: actionError} = validateAction(req.body, ["read", "unread", "trash", "move"]);
+  const {data: action, error: actionError} = validateAction(req.body, ["read", "unread", "star", "unstar", "trash", "move"]);
   if(actionError !== undefined) return res.status(400).json({message: `Invalid ${actionError}`});
 
   const messageDetail = await getMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)

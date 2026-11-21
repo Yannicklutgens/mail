@@ -5,6 +5,8 @@ const ACTIONS = {
   delete: {},
   read: {},
   unread: {},
+  star: {},
+  unstar: {},
   trash: {},
   move: {to: "string"},
 } satisfies Record<string, Record<string, Rule>>;
@@ -12,7 +14,7 @@ const ACTIONS = {
 export type ActionName = keyof typeof ACTIONS;
 
 export type MessageAction =
-  | {action: "delete" | "read" | "unread" | "trash"; actionOptions: {}}
+  | {action: "delete" | "read" | "unread" | "trash" | "star" | "unstar"; actionOptions: {}}
   | {action: "move"; actionOptions: {to: string}};
 
 // checks action against allowed, then its actionOptions against the rules of that action

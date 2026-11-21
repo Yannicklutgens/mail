@@ -9,6 +9,9 @@ export interface Message {
   to: MessageAddressObject[],
   date: string | Date | undefined,
   seen: boolean,
+  flagged: boolean,
+  // only set where messages come from several folders (the starred view)
+  folder?: string,
   mailboxID: string
 }
 

@@ -2,6 +2,7 @@ import {Button, Divider, List, ListItem, PageHeader, Panel, Select, useContextMe
 import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useRef, useState} from "react";
 import type {Message, MessageAction} from "../models/message.model.ts";
+import {STARRED} from "../models/mailbox.model.ts";
 import {
   bulkUpdateMessages, deleteMessage,
   getMessage,
@@ -11,33 +12,58 @@ import {
 import {loadMessages, loadMoreMessages, messagesKey, updateCachedMessages, useFolderMessages} from "../stores/Messages.store.ts";
 import {getFolderSpecialUse, hasNoReadState, useUserMailboxes} from "../stores/UserMailbox.store.ts";
 import {openDraft} from "../stores/Compose.store.ts";
+import {buildFolderTree, folderMenuItems} from "../utils/folders.ts";
 
-export default function MailboxFolderPage({all}:{all?: boolean}) {
+export default function MailboxFolderPage({all, starred}:{all?: boolean, starred?: boolean}) {
 
   const params = useParams<{mailbox: string, folder: string}>()
   const {mailboxes} = useUserMailboxes()
   const mailbox = all ? "all" : params.mailbox
-  const folder = all ? "INBOX" : params.folder
-
-  const [totalMessages, setTotalMessages] = useState(0)
-
+  const folder = all ? "INBOX" : starred ? STARRED : params.folder
 
   const {messages, status, hasMore, loadingMore} = useFolderMessages(mailbox, folder)
   const [selected, setSelected] = useState<string[]>([])
   const loadMoreRef = useRef<HTMLDivElement>(null)
 
+  // the starred view has no count from the server, otherwise: all inboxes sums every INBOX, a folder uses its own count
+  const totalMessages = starred ? messages.length : (all ? mailboxes : mailboxes.filter(m => m.id === mailbox))
+    .reduce((sum, m) => {
+      const f = m.folders.find(f => all ? f.path.toUpperCase() === "INBOX" : f.path === folder)
+      return sum + (f?.messages ?? 0)
+    }, 0)
+
   const [selectedMenuMessage, setSelectedMenuMessage] = useState<{mailbox: string, folder: string, message: number} | null>(null)
 
-  const specialUse = getFolderSpecialUse(mailboxes, mailbox, folder)
+  const specialUse = starred ? "\\Flagged" : getFolderSpecialUse(mailboxes, mailbox, folder)
   const isSent = specialUse === "\\Sent"
   const isDrafts = specialUse === "\\Drafts"
+  const isTrash = specialUse === "\\Trash"
+  const isStarred = specialUse === "\\Flagged"
   const showReadState = !hasNoReadState(specialUse)
 
+  // the folder a message really is in: the starred view mixes folders, every other view is one folder
+  const folderOf = (m: Message) => m.folder ?? folder ?? ""
+  const rowValue = (m: Message) => `${m.mailboxID}:${folderOf(m)}:${m.uid}`
+  const isMessage = (m: Message, mailbox: string, folder: string, uid: number) =>
+    m.mailboxID === mailbox && folderOf(m) === folder && m.uid === uid
+
+  // "Move to" lists the real folders of the right-clicked message's mailbox (Gmail uses [Gmail]/Trash etc.)
+  const menuMessage = selectedMenuMessage
+    ? messages.find(m => isMessage(m, selectedMenuMessage.mailbox, selectedMenuMessage.folder, selectedMenuMessage.message))
+    : undefined
+  // as a tree like the sidebar: folders with subfolders open a submenu
+  const moveTargets = folderMenuItems(
+    buildFolderTree(mailboxes.find(m => m.id === selectedMenuMessage?.mailbox)?.folders ?? []),
+    selectedMenuMessage?.folder,
+    to => menuMessage && sendMoveMessage(menuMessage.mailboxID, folderOf(menuMessage), menuMessage.uid, to)
+  )
+
   const { onContextMenu, menu } = useContextMenu([
-    ...(showReadState ? [{ label: "Mark as read", icon: "mail-open", onSelect: () => sendReadMessage(selectedMenuMessage?.mailbox || "", selectedMenuMessage?.folder || "", selectedMenuMessage?.message || -1) }] : []),
-    { label: "Move to", icon: "folder", items: ["Drafts","Sent","Junk","Trash","INBOX"].map((e) => ({ label: e, onSelect: () => sendMoveMessage(selectedMenuMessage?.mailbox || "", selectedMenuMessage?.folder || "", selectedMenuMessage?.message || -1, e) })) },
+    ...(showReadState ? [{ label: "Mark as read", icon: "mail-open", onSelect: () => menuMessage && sendReadMessage(menuMessage.mailboxID, folderOf(menuMessage), menuMessage.uid) }] : []),
+    { label: menuMessage?.flagged ? "Remove star" : "Star", icon: "star", onSelect: () => menuMessage && sendStarMessage(menuMessage.mailboxID, folderOf(menuMessage), menuMessage.uid, !menuMessage.flagged) },
+    { label: "Move to", icon: "folder", items: moveTargets },
     "divider",
-    { label: "Move to trash", icon: "trash", danger: true, onSelect: () => sendTrashMessage(selectedMenuMessage?.mailbox || "", selectedMenuMessage?.folder || "", selectedMenuMessage?.message || -1) },
+    { label: "Move to trash", icon: "trash", danger: true, onSelect: () => menuMessage && sendTrashMessage(menuMessage.mailboxID, folderOf(menuMessage), menuMessage.uid) },
   ]);
 
   function updateMessages(fn: (m: Message[]) => Message[]) {
@@ -45,86 +71,92 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
     updateCachedMessages(messagesKey(mailbox, folder), fn)
   }
 
+  function removeMessage(mailbox: string, folder: string, messageID: number) {
+    updateMessages(prev => prev?.filter(m => !isMessage(m, mailbox, folder, messageID)) ?? null)
+  }
+
   function refresh() {
     if (mailbox && folder) loadMessages(mailbox, folder)
   }
 
-
   async function sendBulkUpdate(action: MessageAction) {
     if (!mailbox || !folder) return
 
-    const selectedMessages:{mailbox: string, ids: number[]}[] = []
+    // group the selection per folder, then per mailbox; only the starred view has more than one folder
+    const byFolder = new Map<string, {mailbox: string, ids: number[]}[]>()
+    for (const m of messages) {
+      if (!selected.includes(rowValue(m))) continue
+      const groups = byFolder.get(folderOf(m)) ?? []
+      const group = groups.find(g => g.mailbox === m.mailboxID)
+      if (group) group.ids.push(m.uid)
+      else groups.push({mailbox: m.mailboxID, ids: [m.uid]})
+      byFolder.set(folderOf(m), groups)
+    }
+    if (byFolder.size === 0) return
 
-    selected.map(m => {
-      const mailboxid = m.slice(0,36)
-      const messageid = Number(m.slice(37,m.length))
-
-      if(!selectedMessages[selectedMessages.findIndex(mailbox => mailbox.mailbox === mailboxid)]) {
-        selectedMessages.push({mailbox: mailboxid, ids: [messageid]})
-      } else {
-        selectedMessages[selectedMessages.findIndex(mailbox => mailbox.mailbox === mailboxid)].ids.push(messageid)
-      }
-    })
-
-    if(await bulkUpdateMessages(folder, selectedMessages, action)) {
+    const results = await Promise.all([...byFolder].map(([f, groups]) => bulkUpdateMessages(f, groups, action)))
+    if (results.some(Boolean)) {
+      setSelected([])
       refresh()
     }
   }
 
   async function sendTrashMessage(mailbox: string, folder: string, messageID: number) {
     if(await updateMessage(mailbox, folder, messageID, {action: "trash"})) {
-      updateMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
+      removeMessage(mailbox, folder, messageID)
     }
   }
 
   async function sendDeleteMessage(mailbox: string, folder: string, messageID: number) {
     if(await deleteMessage(mailbox, folder, messageID)) {
-      updateMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
+      removeMessage(mailbox, folder, messageID)
     }
   }
 
-  function setSeen(mailbox: string, messageID: number, seen: boolean) {
-    updateMessages(prev => prev?.map(m =>
-    m.mailboxID === mailbox && m.uid === messageID ? {...m, seen} : m
-    ) ?? null)
+  function setSeen(mailbox: string, folder: string, messageID: number, seen: boolean) {
+    updateMessages(prev => prev?.map(m => isMessage(m, mailbox, folder, messageID) ? {...m, seen} : m) ?? null)
   }
 
   async function sendReadMessage(mailbox: string, folder: string, messageID: number) {
-    setSeen(mailbox, messageID, true)
+    setSeen(mailbox, folder, messageID, true)
     if(!await updateMessage(mailbox, folder, messageID, {action: "read"})) {
-      setSeen(mailbox, messageID, false)
+      setSeen(mailbox, folder, messageID, false)
     }
   }
-
 
   async function sendUnreadMessage(mailbox: string, folder: string, messageID: number) {
-    setSeen(mailbox, messageID, false)
+    setSeen(mailbox, folder, messageID, false)
     if(!await updateMessage(mailbox, folder, messageID, {action: "unread"})) {
-      setSeen(mailbox, messageID, true)
+      setSeen(mailbox, folder, messageID, true)
     }
   }
 
-  async function sendOpenDraft(mailboxID: string, uid: number) {
-    if (!folder) return
+  function setFlagged(mailbox: string, folder: string, messageID: number, flagged: boolean) {
+    updateMessages(prev => prev?.map(m => isMessage(m, mailbox, folder, messageID) ? {...m, flagged} : m) ?? null)
+  }
+
+  async function sendStarMessage(mailbox: string, folder: string, messageID: number, flagged: boolean) {
+    setFlagged(mailbox, folder, messageID, flagged)
+    if(!await updateMessage(mailbox, folder, messageID, {action: flagged ? "star" : "unstar"})) {
+      setFlagged(mailbox, folder, messageID, !flagged)
+    } else if (isStarred && !flagged) {
+      // the starred view only holds starred messages
+      removeMessage(mailbox, folder, messageID)
+    }
+  }
+
+  async function sendOpenDraft(mailboxID: string, folder: string, uid: number) {
     const draft = await getMessage(mailboxID, folder, uid)
     if (draft) openDraft(mailboxID, uid, draft)
   }
 
   async function sendMoveMessage(mailbox: string, folder: string, messageID: number, to: string) {
     if(await updateMessage(mailbox, folder, messageID, {action: "move", actionOptions: {to}})) {
-      updateMessages(prev => prev?.filter(m => !(m.mailboxID === mailbox && m.uid === messageID)) ?? null)
+      // a moved starred message stays starred, so it stays in the starred view (under its new folder after a refresh)
+      if (isStarred) refresh()
+      else removeMessage(mailbox, folder, messageID)
     }
   }
-
-  useEffect(() => {
-    const selectedMailbox = mailboxes[mailboxes.findIndex(m => m.id === mailbox)]
-    if(!selectedMailbox) return
-
-    const selectedFolder = selectedMailbox.folders[selectedMailbox.folders.findIndex(f => f.name === folder)]
-    if(!selectedFolder) return
-
-    setTotalMessages(selectedFolder.messages)
-  }, [mailboxes, mailbox, folder])
 
   useEffect(() => {
     if(!loadMoreRef.current || !mailbox || !folder || !hasMore) return
@@ -142,7 +174,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
   return (
   <div>
     <PageHeader
-      title={folder}
+      title={starred ? "Starred" : folder}
     />
 
     <Panel scroll="panel">
@@ -160,7 +192,8 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
             <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "read"})} />
             <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "unread"})} />
           </>}
-          <Button icon="trash" label={folder.toLowerCase() === "trash" ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: folder.toLowerCase() === "trash" ? "delete" : "trash"})}/>
+          <Button icon="star" label="Star" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "star"})} />
+          <Button icon="trash" label={isTrash ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: isTrash ? "delete" : "trash"})}/>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => refresh()} />
           <Divider orientation="vertical" />
           <p>{messages.length} / {totalMessages}</p>
@@ -171,16 +204,36 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
           <p className="muted">Loading Messages</p>
         ) : status === "error" ? (
             <p className="error-text">Messages failed to load</p>
-        ):( messages.map(message => (
+        ):( messages.map(message => {
+          const messageFolder = folderOf(message)
+          // drafts open in the compose panel; in the starred view that depends on the message's own folder
+          const isDraft = isDrafts || getFolderSpecialUse(mailboxes, message.mailboxID, messageFolder) === "\\Drafts"
+          return (
           <ListItem
+            key={rowValue(message)}
+            leading={
+              <Button
+                icon="star"
+                iconType={message.flagged ? "solid" : "outline"}
+                color={message.flagged ? "warning" : "muted"}
+                label={message.flagged ? "Remove star" : "Star"}
+                borderless
+                onClick={e => {
+                  // the row is a link, don't open the message
+                  e.preventDefault()
+                  e.stopPropagation()
+                  sendStarMessage(message.mailboxID, messageFolder, message.uid, !message.flagged)
+                }}
+              />
+            }
             onContextMenu={e => {
-              setSelectedMenuMessage({mailbox: message.mailboxID, folder, message: message.uid})
+              setSelectedMenuMessage({mailbox: message.mailboxID, folder: messageFolder, message: message.uid})
               onContextMenu?.(e)
             }}
-            value={message.mailboxID + "-" + message.uid}
-            to={isDrafts ? undefined : `/mail/${message.mailboxID}/${folder}/${message.uid}`}
-            onClick={isDrafts ? () => sendOpenDraft(message.mailboxID, message.uid) : undefined}
-            title={isSent || isDrafts
+            value={rowValue(message)}
+            to={isDraft ? undefined : `/mail/${message.mailboxID}/${encodeURIComponent(messageFolder)}/${message.uid}`}
+            onClick={isDraft ? () => sendOpenDraft(message.mailboxID, messageFolder, message.uid) : undefined}
+            title={isSent || isDraft
               ? message.to?.map(a => a.name?.trim() || a.address).join(", ")
               : message.from?.name?.trim() || message.from?.address}
             meta={
@@ -191,17 +244,17 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
                 <Button
                   icon={message.seen ? "mail-unread" : "mail-open"}
                   label={message.seen ? "Mark as unread" : "Mark as read"}
-                  onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, folder, message.uid) : sendReadMessage(message.mailboxID, folder, message.uid)}
+                  onClick={() => message.seen ? sendUnreadMessage(message.mailboxID, messageFolder, message.uid) : sendReadMessage(message.mailboxID, messageFolder, message.uid)}
                   iconType="outline"
                   borderless
                 />
               )}
-              {folder.toLowerCase() === "trash" ? (
+              {isTrash ? (
                 <Button
                 icon="trash"
                 label="Delete"
                 iconType="outline"
-                onClick={() => sendDeleteMessage(message.mailboxID, folder, message.uid)}
+                onClick={() => sendDeleteMessage(message.mailboxID, messageFolder, message.uid)}
                 borderless
                 />
               ) : (
@@ -209,7 +262,7 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
                 icon="trash"
                 label="Move to trash"
                 iconType="outline"
-                onClick={() => sendTrashMessage(message.mailboxID, folder, message.uid)}
+                onClick={() => sendTrashMessage(message.mailboxID, messageFolder, message.uid)}
                 borderless
                 />
               )}
@@ -219,7 +272,8 @@ export default function MailboxFolderPage({all}:{all?: boolean}) {
               <p><strong>{message.subject} • </strong>{message.preview}</p>
             }
           />
-        )))}
+          )
+        }))}
       </List>
       {status === "loaded" && hasMore && (
         <div ref={loadMoreRef}>

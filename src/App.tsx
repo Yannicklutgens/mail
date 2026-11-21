@@ -35,6 +35,7 @@ export default function App() {
             <Route path="mail">
               <Route index element={<Navigate to="all" replace />} />
               <Route path="all" element={<MailboxFolderPage all />} />
+              <Route path=":mailbox/starred" element={<MailboxFolderPage starred />} />
               <Route path=":mailbox/:folder" element={<MailboxFolderPage />} />
               <Route path=":mailbox/:folder/:messageid" element={<ViewMessagePage />} />
             </Route>

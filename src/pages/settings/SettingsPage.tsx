@@ -55,7 +55,9 @@ export default function SettingsPage() {
       >
         {mailboxes.map((m) => (
         <ListItem
+        key={m.id}
         title={m.email}
+        description={m.server ? <p className="muted">{m.server}</p> : undefined}
         trailing={
           <Button icon="trash" iconType="outline" borderless color="red" onClick={() => removeMailboxPopup(m.email)}/>
         } />
