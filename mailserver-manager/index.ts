@@ -3,6 +3,7 @@ import { Router, Request, Response } from "express";
 import {requireAuth} from "./middleware/requireAuth";
 import {createUser, deleteDomain, deleteUser, getUsers, readDkim, registerDomain, testAuth, updateUser} from "./services/mailService";
 import {restartContainer} from "./docker";
+import {getMailserverStatus, getStorage} from "./services/statusService";
 import {isValidDomain, isValidEmail, isValidUsername} from "./utils/validation";
 
 const app = express();
@@ -195,6 +196,24 @@ app.delete("/domains", async (req: Request, res: Response) => {
   if(await deleteDomain(domain)) {
     return res.status(200).json({message: "Domain has been deleted"})
   } else {
+    return res.status(500).json({message: "Internal server error"})
+  }
+})
+
+app.get("/status", async (req: Request, res: Response) => {
+  try {
+    return res.status(200).json(await getMailserverStatus())
+  } catch (e) {
+    console.error("[GET /status]", e)
+    return res.status(500).json({message: "Internal server error"})
+  }
+})
+
+app.get("/storage", async (req: Request, res: Response) => {
+  try {
+    return res.status(200).json(await getStorage())
+  } catch (e) {
+    console.error("[GET /storage]", e)
     return res.status(500).json({message: "Internal server error"})
   }
 })
