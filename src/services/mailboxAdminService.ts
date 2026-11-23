@@ -1,6 +1,7 @@
 import {api} from "../api/client.ts";
 import type {Mailbox} from "../models/mailbox.model.ts";
 import type {DomainRecord} from "../models/domain.model.ts";
+import type {DkimRecord} from "../models/dkim-record.model.ts";
 import {isValidDomain, isValidEmail, isValidUsername} from "../utils/validation.ts";
 
 export async function getMailboxes() {
@@ -108,5 +109,28 @@ export async function createDomain(domain: string) {
     return {status: true, dkim: json.dkim};
   } else {
     return {status: false, message: json.message};
+  }
+}
+
+export async function getDomainDkim(domain: string): Promise<DkimRecord | string> {
+  const res = await api.get("/admin/mailboxes/domains/dkim?domain=" + encodeURIComponent(domain))
+  const json = await res.json()
+  if(res.status === 200) {
+    return json.dkim
+  } else {
+    return json.message
+  }
+}
+
+export async function deleteDomain(domain: string) {
+  domain = domain.toLowerCase()
+  if(!isValidDomain(domain)) return "Invalid domain"
+
+  const res = await api.delete("/admin/mailboxes/domains?domain=" + encodeURIComponent(domain))
+  if(res.status === 200) {
+    return true;
+  } else {
+    const json = await res.json()
+    return json.message;
   }
 }

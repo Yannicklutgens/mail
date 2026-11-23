@@ -13,6 +13,7 @@ import LoginPage from "./pages/LoginPage.tsx";
 import DashboardPage from "./pages/admin/DashboardPage.tsx";
 import UsersPage from "./pages/admin/users/UsersPage.tsx";
 import MailboxesPage from "./pages/admin/mailboxes/MailboxesPage.tsx";
+import DomainsPage from "./pages/admin/domains/DomainsPage.tsx";
 
 import '@jannes64/ui/dist/styles/index.css'
 import RequireAuth from "./components/RequireAuth";
@@ -48,6 +49,7 @@ export default function App() {
             <Route path="/admin" element={<DashboardPage />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="/mailboxes" element={<MailboxesPage />} />
+            <Route path="/domains" element={<DomainsPage />} />
           </Route>
         </Route>
       </Route>

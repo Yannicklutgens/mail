@@ -1,7 +1,7 @@
 import express from "express";
 import { Router, Request, Response } from "express";
 import {requireAuth} from "./middleware/requireAuth";
-import {createUser, deleteUser, getUsers, registerDomain, testAuth, updateUser} from "./services/mailService";
+import {createUser, deleteDomain, deleteUser, getUsers, readDkim, registerDomain, testAuth, updateUser} from "./services/mailService";
 import {restartContainer} from "./docker";
 import {isValidDomain, isValidEmail, isValidUsername} from "./utils/validation";
 
@@ -23,6 +23,8 @@ app.use(requireAuth)
 // PUT: /users?email -> update account password (only updatable thing)
 // POST: /login -> test login credentials
 // POST: /domains -> returns dkim record for new domain
+// GET: /domains/dkim?domain -> returns dkim record for existing domain
+// DELETE: /domains?domain -> removes dkim keys for domain
 
 app.get("/users", async (req: Request, res: Response) => {
   return res.json({users: await getUsers()})
@@ -158,6 +160,43 @@ app.post("/domains", async (req: Request, res: Response) => {
 
   res.status(200).json({dkim: await registerDomain(domain)})
 
+})
+
+// Stricter than isValidDomain: the value ends up in file paths (rm -rf) and a sed regex
+const STRICT_DOMAIN_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+function readDomainQuery(req: Request): string | null {
+  const {domain} = req.query;
+  if(typeof domain !== "string") return null
+  const lower = domain.toLowerCase()
+  return isValidDomain(lower) && STRICT_DOMAIN_RE.test(lower) ? lower : null
+}
+
+app.get("/domains/dkim", async (req: Request, res: Response) => {
+  const domain = readDomainQuery(req)
+  if(domain === null) {
+    return res.status(400).json({message: "Invalid domain"})
+  }
+
+  try {
+    return res.status(200).json({dkim: await readDkim(domain)})
+  } catch (e) {
+    console.error("[GET /domains/dkim]", e)
+    return res.status(404).json({message: "DKIM record not found"})
+  }
+})
+
+app.delete("/domains", async (req: Request, res: Response) => {
+  const domain = readDomainQuery(req)
+  if(domain === null) {
+    return res.status(400).json({message: "Invalid domain"})
+  }
+
+  if(await deleteDomain(domain)) {
+    return res.status(200).json({message: "Domain has been deleted"})
+  } else {
+    return res.status(500).json({message: "Internal server error"})
+  }
 })
 
 app.post("/restart", async (req: Request, res: Response) => {

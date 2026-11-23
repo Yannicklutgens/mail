@@ -78,3 +78,34 @@ export async function getDomains() {
     return null
   }
 }
+export async function getDomainDkim(domain: string): Promise<DkimRecord | null> {
+  const res = await mailserver.get("/domains/dkim?domain=" + encodeURIComponent(domain))
+  if(res.status !== 200) return null
+  const json: {dkim: DkimRecord} = await res.json()
+  return json.dkim
+}
+
+export type DeleteDomainResult =
+  | {ok: true}
+  | {ok: false, reason: "has-mailboxes", count: number}
+  | {ok: false, reason: "error"}
+
+export async function deleteDomain(domain: string): Promise<DeleteDomainResult> {
+  try {
+    const mailboxes: string[] | null = await getMailboxes()
+    if(mailboxes === null) return {ok: false, reason: "error"}
+
+    const count = mailboxes.filter((email) => email.toLowerCase().endsWith("@" + domain)).length
+    if(count > 0) return {ok: false, reason: "has-mailboxes", count}
+
+    const res = await mailserver.delete("/domains?domain=" + encodeURIComponent(domain))
+    if(res.status !== 200) return {ok: false, reason: "error"}
+
+    const connection = getConnection()
+    await connection.query("DELETE FROM domain WHERE domain = :domain", {domain})
+    return {ok: true}
+  } catch (error) {
+    console.log(error)
+    return {ok: false, reason: "error"}
+  }
+}

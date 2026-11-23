@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { to: "/admin", label: "Dashboard", end: true },
   { to: "/users", label: "Users" },
   { to: "/mailboxes", label: "Mailboxes" },
+  { to: "/domains", label: "Domains" },
 ];
 
 export default function AdminLayout() {

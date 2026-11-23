@@ -2,7 +2,7 @@ import {useState} from "react";
 import {Button, CopyField, Field, Modal} from "@jannes64/ui";
 import {createDomain} from "../../../services/mailboxAdminService.ts";
 
-export default function CreateDomainModal({onClose}: {onClose: () => void}) {
+export default function CreateDomainModal({onSave, onClose}: {onSave: () => void, onClose: () => void}) {
 
   const [domain, setDomain] = useState("");
   const [sent, setSent] = useState(false);
@@ -15,6 +15,7 @@ export default function CreateDomainModal({onClose}: {onClose: () => void}) {
     if(res.status) {
       setDkim(res.dkim)
       setSent(true)
+      onSave()
 
     } else {
       setError(res.message)

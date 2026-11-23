@@ -1,19 +1,22 @@
-import {Button, PageHeader, Panel} from "@jannes64/ui";
+import {Button, PageHeader, Panel, Select} from "@jannes64/ui";
 import {useEffect, useState} from "react";
-import {getMailbox, getMailboxes} from "../../../services/mailboxAdminService.ts";
+import {getDomains, getMailbox, getMailboxes} from "../../../services/mailboxAdminService.ts";
 import type {Mailbox} from "../../../models/mailbox.model.ts";
+import type {DomainRecord} from "../../../models/domain.model.ts";
 import CreateMailboxModal from "./CreateMailboxModal.tsx";
 import MailboxDetailModal from "./MailboxDetailModal.tsx";
-import CreateDomainModal from "./CreateDomainModal.tsx";
 
 export default function MailboxesPage() {
 
   const [showCreateMailboxModal, setShowCreateMailboxModal] = useState(false);
-  const [showCreateDomainModal, setShowCreateDomainModal] = useState(false);
   const [showMailboxDetailModal, setShowMailboxDetailModal] = useState(false);
 
   const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null)
   const [selectedMailbox, setSelectedMailbox] = useState<Mailbox | null>(null)
+
+  const [domains, setDomains] = useState<DomainRecord[]>([])
+  const [search, setSearch] = useState("")
+  const [domainFilter, setDomainFilter] = useState("")
 
   async function loadMailboxes() {
     const mailboxes = await getMailboxes();
@@ -31,28 +34,52 @@ export default function MailboxesPage() {
 
   useEffect(() => {
     loadMailboxes()
+    getDomains().then(setDomains)
   }, [])
+
+  const query = search.trim().toLowerCase()
+  const filteredMailboxes = (mailboxes ?? []).filter((m) =>
+    (domainFilter === "" || m.domain === domainFilter) &&
+    (query === "" || m.email.toLowerCase().includes(query) || m.username.toLowerCase().includes(query))
+  )
 
   return (
   <div>
     <PageHeader
     title="Mailboxes"
     actions={
-      <div className="page-actions">
-        <Button variant="primary" onClick={() => setShowCreateDomainModal(true)}>
-          Onboard Domain
-        </Button>
-        <Button variant="primary" onClick={() => setShowCreateMailboxModal(true)}>
-          Create Mailbox
-        </Button>
-      </div>
+      <Button variant="primary" onClick={() => setShowCreateMailboxModal(true)}>
+        Create Mailbox
+      </Button>
     }
     />
-    <Panel>
+    <Panel
+    headerStart={
+      <input
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search email or username"
+        style={{ flex: "1 1 200px" }}
+      />
+    }
+    headerEnd={
+      <Select
+        value={domainFilter}
+        onChange={(e) => setDomainFilter(e.target.value)}
+        style={{ flex: "0 1 200px" }}
+      >
+        <option value="">All domains</option>
+        {domains.map((d) => (
+          <option key={d.id} value={d.domain}>{d.domain}</option>
+        ))}
+      </Select>
+    }>
       { mailboxes === null ? (
       <p className="muted" style={{ padding: "20px" }}>Loading...</p>
       ) : mailboxes.length === 0 ? (
       <p className="muted" style={{ padding: "20px" }}>No mailboxes found</p>
+      ) : filteredMailboxes.length === 0 ? (
+      <p className="muted" style={{ padding: "20px" }}>No mailboxes match the filter</p>
       ) : (
       <table>
         <thead>
@@ -63,7 +90,7 @@ export default function MailboxesPage() {
         </tr>
         </thead>
         <tbody>
-        {mailboxes.map((m) => (
+        {filteredMailboxes.map((m) => (
         <tr key={m.email}>
           <td>
             <Button onClick={() => openMailboxDetails(m.email)} variant="link">{m.email}</Button>
@@ -86,10 +113,6 @@ export default function MailboxesPage() {
 
     {showMailboxDetailModal && (
     <MailboxDetailModal onSave={loadMailboxes} mailbox={selectedMailbox} onClose={() => setShowMailboxDetailModal(false)}/>
-    )}
-
-    {showCreateDomainModal && (
-    <CreateDomainModal onClose={() => setShowCreateDomainModal(false)}/>
     )}
   </div>
   )
