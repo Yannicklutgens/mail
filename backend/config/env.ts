@@ -19,6 +19,7 @@ export const env = {
     user: process.env.DB_USER || "app_user",
     password: process.env.DB_PASSWORD || "app_password",
     database: process.env.DB_DATABASE || "app_db",
+    ssl: process.env.DB_SSL === "true",
   },
 
   adminPassword: process.env.ADMIN_PASSWORD || "admin",

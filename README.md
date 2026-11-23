@@ -31,6 +31,24 @@ If you are developing a production application, we recommend enabling type-aware
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
 
+## Database
+
+The backend needs MariaDB 10.7 or newer (the schema uses the native `uuid` type, so MySQL won't work). On first start it creates its tables and the `admin` user in `DB_DATABASE`.
+
+**Bundled (default):** keep `COMPOSE_PROFILES=local-db` in `.env`. Compose starts the `db` container and creates `DB_USER` / `DB_DATABASE` in it.
+
+**External:** remove `COMPOSE_PROFILES` (or leave it empty) so the `db` container isn't started, then set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE`. Set `DB_SSL="true"` if the server requires TLS. Create the database and user beforehand:
+
+```sql
+CREATE DATABASE app_db;
+CREATE USER 'app_user'@'<host>' IDENTIFIED BY '...';
+GRANT ALL PRIVILEGES ON app_db.* TO 'app_user'@'<host>';
+```
+
+`<host>` is where the backend's connection comes from:
+- **DB on the same machine** (`DB_HOST=host.docker.internal`): the backend container's Docker subnet, e.g. `172.%`. The DB must listen on more than localhost (`bind-address`) and the firewall must allow port 3306 from the Docker subnets.
+- **DB on another machine:** the Docker host's IP.
+
 ## API
 
 Base URL: `http://localhost:3000`. All bodies are JSON.

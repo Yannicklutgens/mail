@@ -11,6 +11,7 @@ const pool: Pool = createPool({
     user: env.db.user,
     password: env.db.password,
     database: env.db.database,
+    ssl: env.db.ssl || undefined,
     connectionLimit: 5,
     namedPlaceholders: true,
     multipleStatements: true
