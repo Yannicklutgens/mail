@@ -297,6 +297,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
                 <Button
                 icon="trash"
                 label="Delete"
+                variant="danger"
                 iconType="outline"
                 onClick={() => sendDeleteMessage(message.mailboxID, messageFolder, message.uid)}
                 borderless
@@ -305,6 +306,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
                 <Button
                 icon="trash"
                 label="Move to trash"
+                variant="danger"
                 iconType="outline"
                 onClick={() => sendTrashMessage(message.mailboxID, messageFolder, message.uid)}
                 borderless
