@@ -55,16 +55,20 @@ async function send(
       credentials: "include",
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      // app: an unreachable server shouldn't keep a request (and the screen) waiting for minutes
+      signal: isNative ? AbortSignal.timeout(REQUEST_TIMEOUT) : undefined,
     });
     reportServerReachable(true)
     return res
   } catch (error) {
-    // network error: no connection or the server is down
+    // network error or timeout: no connection or the server is down
     if(!isNative) throw error
     reportServerReachable(false)
     return offlineResponse()
   }
 }
+
+const REQUEST_TIMEOUT = 15000
 
 // Stand-in response for a request that couldn't reach the server (Android app only), see isOfflineResponse
 const offlineResponses = new WeakSet<Response>()

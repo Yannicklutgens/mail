@@ -136,7 +136,19 @@ export function bootstrap(): Promise<boolean> {
         setState({ user: null, status: "unauthenticated" });
         return false;
       }
-    })().finally(() => {
+    })().catch(async (error) => {
+      // Never stay on "Loading...": an unexpected answer (not JSON, a broken proxy) is handled like no server.
+      // A saved session (Android app) is kept, the user gets the offline cache; otherwise the login page.
+      console.log("bootstrap failed:", error);
+      access_token = null;
+      const session = await loadSession().catch(() => null);
+      if (session) {
+        if (state.user?.id !== session.user.id) setState({ user: session.user, status: "authenticated" });
+      } else {
+        setState({ user: null, status: "unauthenticated" });
+      }
+      return false;
+    }).finally(() => {
       bootstrapPromise = null;
     });
   }

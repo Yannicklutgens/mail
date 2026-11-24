@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "build:android": "tsc -b && vite build --mode android && cap sync android",
     "android": "npm run build:android && cap open android",
-    "apk": "npm run build:android && cd android && ./gradlew assembleDebug"
+    "apk": "npm run build:android && cd android && ./gradlew assembleDebug",
+    "assets:android": "capacitor-assets generate --android --iconBackgroundColor \"#0c0c0d\" --iconBackgroundColorDark \"#0c0c0d\" --splashBackgroundColor \"#0c0c0d\" --splashBackgroundColorDark \"#0c0c0d\""
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",
@@ -25,6 +26,7 @@
     "react-router-dom": "^6.30.6"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^8.6.2",
     "@types/bcrypt": "^6.0.0",
     "@types/cookie-parser": "^1.4.10",
