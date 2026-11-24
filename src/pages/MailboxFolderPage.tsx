@@ -269,7 +269,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
             </>}
             emphasized={showReadState && !message.seen}
             description={
-              <p><strong>{message.subject} • </strong>{message.preview ?? ""}</p>
+              <p><strong>{message.subject} • </strong>{message.preview}</p>
             }
           />
           )

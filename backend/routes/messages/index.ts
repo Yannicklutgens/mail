@@ -1,6 +1,6 @@
 import {Request, Response, Router} from "express";
 import {
-  getMessage, getMessages, getPreviews,
+  getMessage, getMessages,
   updateMessage
 } from "../../services/mailboxUserService";
 import {validateRequest} from "../../utils/validation";
@@ -25,25 +25,6 @@ MessagesHandler.get("/", async (req: Request, res: Response) => {
 })
 
 interface FolderInput { mailboxid: string; folder: string }
-
-// previews for a page of messages, the list itself leaves them out because they need the message body.
-// Above "/:message" so it can't be taken for a message id.
-interface PreviewsInput extends FolderInput { uids: number[] }
-MessagesHandler.post("/previews", async (req: Request, res: Response) => {
-  const {data, error} = validateRequest<PreviewsInput>({
-    mailboxid: "uuid",
-    folder: "string",
-    uids: (v: any) => Array.isArray(v) && v.length > 0 && v.length <= 100 && v.every(n => Number.isInteger(n) && n > 0)
-  }, {...req.params, ...req.body});
-  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
-
-  const previews = await getPreviews(res.locals.user.id, data.mailboxid, data.folder, data.uids)
-  if(previews !== null) {
-    return res.status(200).json(previews)
-  } else {
-    return res.status(500).json({message: "Internal server error"})
-  }
-})
 
 interface MessageInput extends FolderInput { message: number }
 MessagesHandler.get("/:message", async (req: Request, res: Response) => {

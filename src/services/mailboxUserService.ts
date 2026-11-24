@@ -40,17 +40,6 @@ export async function getMessages(mailbox: string, folder: string = "", offset: 
   }
 }
 
-// preview text by uid for messages of one folder
-export async function getPreviews(mailbox: string, folder: string, uids: number[]) {
-  const res = await api.post(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/previews`, {uids})
-  if(res.status === 200) {
-    const json: Record<number, string> = await res.json()
-    return json
-  } else {
-    return null
-  }
-}
-
 export async function getMessage(mailbox: string, folder: string, message: number) {
   const res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/${message}`)
   if(res.status === 200) {
