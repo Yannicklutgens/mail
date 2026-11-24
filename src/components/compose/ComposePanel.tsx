@@ -29,6 +29,8 @@ function toPayload(draft: ComposeDraft) {
     ...(bcc.length > 0 && {bcc}),
     subject: draft.subject,
     text: draft.body,
+    ...(draft.inReplyTo && {inReplyTo: draft.inReplyTo}),
+    ...(draft.references && draft.references.length > 0 && {references: draft.references}),
   };
 }
 

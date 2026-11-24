@@ -2,7 +2,7 @@ import {Avatar, Button, Panel} from "@jannes64/ui";
 import {useEffect} from "react";
 import {useNavigate, useParams} from "react-router-dom";
 import {getFolderSpecialUse, hasNoReadState, useUserMailboxes} from "../../stores/UserMailbox.store.ts";
-import {openDraft} from "../../stores/Compose.store.ts";
+import {openDraft, openForward, openReply} from "../../stores/Compose.store.ts";
 import {updateMessage} from "../../services/mailboxUserService.ts";
 import {
   messageKey,
@@ -28,6 +28,15 @@ export default function ViewMessagePage() {
   const specialUse = getFolderSpecialUse(mailboxes, mailbox, folder)
   const showReadState = !hasNoReadState(specialUse)
   const folderUrl = "/mail/" + mailbox + "/" + encodeURIComponent(folder ?? "")
+  const ownAddress = mailboxes.find(m => m.id === mailbox)?.email
+
+  // Reply all only makes sense when someone besides the sender and us got the message
+  const replyAllExtra = message ? [...message.to, ...message.cc].filter(a => {
+    const address = a.address?.toLowerCase()
+    const sender = (message.replyTo?.length ? message.replyTo : message.from ? [message.from] : [])
+      .some(s => s.address?.toLowerCase() === address)
+    return address && address !== ownAddress?.toLowerCase() && !sender
+  }).length : 0
 
   // drafts open in the compose panel instead (e.g. when the URL is opened directly)
   useEffect(() => {
@@ -95,8 +104,11 @@ export default function ViewMessagePage() {
         }
         footerStart={
         <>
-          <Button icon="return-down-back" iconType="outline">Reply</Button>
-          <Button icon="return-up-forward" iconType="outline">Forward</Button>
+          <Button icon="return-down-back" iconType="outline" onClick={() => mailbox && openReply(mailbox, message, ownAddress)}>Reply</Button>
+          {replyAllExtra > 0 && (
+            <Button icon="return-down-back" iconType="outline" onClick={() => mailbox && openReply(mailbox, message, ownAddress, true)}>Reply all</Button>
+          )}
+          <Button icon="return-up-forward" iconType="outline" onClick={() => mailbox && openForward(mailbox, message)}>Forward</Button>
         </>
         }
         bodyTheme="light"

@@ -117,6 +117,9 @@ export interface OutgoingMessage {
   bcc?: string[]
   subject?: string
   text?: string
+  // threading headers of a reply
+  inReplyTo?: string
+  references?: string[]
 }
 
 export async function sendMessage(mailbox: string, message: OutgoingMessage, draftUid?: number) {

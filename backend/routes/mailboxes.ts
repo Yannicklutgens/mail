@@ -194,7 +194,7 @@ MailboxesRouter.post("/messages/batch", async (req: Request, res: Response) => {
 
 })
 
-interface SendInput { mailboxid: string, to: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number }
+interface SendInput { mailboxid: string, to: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number, inReplyTo?: string, references?: string[] }
 
 MailboxesRouter.post("/:mailboxid/send", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<SendInput>({
@@ -204,7 +204,9 @@ MailboxesRouter.post("/:mailboxid/send", async (req: Request, res: Response) => 
     bcc: optional(v => isRecipientList(v, 0)),
     subject: optional("text"),
     text: optional("text"),
-    draftUid: optional("number")
+    draftUid: optional("number"),
+    inReplyTo: optional(isMessageId),
+    references: optional(isMessageIdList)
   }, {...req.params, ...req.body});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
@@ -216,7 +218,7 @@ MailboxesRouter.post("/:mailboxid/send", async (req: Request, res: Response) => 
   }
 })
 
-interface DraftInput { mailboxid: string, to?: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number }
+interface DraftInput { mailboxid: string, to?: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number, inReplyTo?: string, references?: string[] }
 
 MailboxesRouter.post("/:mailboxid/drafts", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<DraftInput>({
@@ -226,7 +228,9 @@ MailboxesRouter.post("/:mailboxid/drafts", async (req: Request, res: Response) =
     bcc: optional(isDraftRecipientList),
     subject: optional("text"),
     text: optional("text"),
-    draftUid: optional("number")
+    draftUid: optional("number"),
+    inReplyTo: optional(isMessageId),
+    references: optional(isMessageIdList)
   }, {...req.params, ...req.body});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
@@ -271,6 +275,15 @@ function isRecipientList(v: any, min: number): boolean {
 // drafts can hold half-typed addresses, so only check the shape
 function isDraftRecipientList(v: any): boolean {
   return Array.isArray(v) && v.length <= 50 && v.every(a => typeof a === "string" && a.length > 0 && a.length <= 320)
+}
+
+// "<id@host>", no whitespace so it can't break out of the header
+function isMessageId(v: any): boolean {
+  return typeof v === "string" && v.length <= 998 && /^<[^<>\s]+>$/.test(v)
+}
+
+function isMessageIdList(v: any): boolean {
+  return Array.isArray(v) && v.length <= 100 && v.every(isMessageId)
 }
 
 function isMessageGroups(v: any): boolean {

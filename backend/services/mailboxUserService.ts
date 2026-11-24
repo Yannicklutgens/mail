@@ -414,6 +414,11 @@ export async function getMessage(userid: string, mailbox: string, folder: string
           },
           cc: msg.envelope?.cc ?? [],
           bcc: msg.envelope?.bcc ?? [],
+          replyTo: msg.envelope?.replyTo ?? [],
+          // for threading replies: In-Reply-To / References of the answer
+          messageId: msg.envelope?.messageId,
+          inReplyTo: msg.envelope?.inReplyTo,
+          references: parsed.references === undefined ? undefined : [parsed.references].flat(),
           attachments: parsed.attachments
         }
         return message;
@@ -686,7 +691,10 @@ async function buildRaw(from: string, message: DraftContent, isDraft: boolean) {
     cc: message.cc,
     bcc: message.bcc,
     subject: message.subject,
-    text: message.text
+    text: message.text,
+    // replies: lets the recipient's client put it in the same thread
+    inReplyTo: message.inReplyTo,
+    references: message.references
   }).compile()
   // drafts keep the Bcc header so it is still there when the draft is opened again
   node.keepBcc = isDraft

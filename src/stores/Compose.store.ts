@@ -10,6 +10,9 @@ export interface ComposeDraft {
   bcc: string;
   subject: string;
   body: string;
+  // replies only, not shown: makes the answer land in the same thread
+  inReplyTo?: string;
+  references?: string[];
 }
 
 export interface ComposeState {
@@ -55,7 +58,96 @@ export function openDraft(mailbox: string, uid: number, message: MessageDetail) 
     bcc: joinAddresses(message.bcc),
     subject: message.subject ?? "",
     body: message.body.text ?? "",
+    inReplyTo: message.inReplyTo,
+    references: message.references,
   }, uid);
+}
+
+function formatAddress(a: MessageAddressObject | undefined) {
+  if (!a) return "";
+  const name = a.name?.trim();
+  return name && a.address ? `${name} <${a.address}>` : name || a.address || "";
+}
+
+function formatDate(date: string | Date | undefined) {
+  if (!date) return "";
+  const d = new Date(date);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+}
+
+// for messages that only have an HTML part
+function htmlToText(html: string) {
+  const text = html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+  return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function originalText(message: MessageDetail) {
+  if (message.body.text) return message.body.text.replace(/\r\n?/g, "\n").trimEnd();
+  return typeof message.body.html === "string" ? htmlToText(message.body.html) : "";
+}
+
+function prefixSubject(subject: string | undefined, prefix: string, existing: RegExp) {
+  const s = subject?.trim() ?? "";
+  return existing.test(s) ? s : `${prefix} ${s}`.trim();
+}
+
+// Reply (all = Reply all) to a message, from the mailbox it was received in.
+// ownAddress is left out of the recipients on Reply all.
+export function openReply(mailbox: string, message: MessageDetail, ownAddress: string | undefined, all = false) {
+  const to = message.replyTo?.length ? message.replyTo : message.from ? [message.from] : [];
+  const own = ownAddress?.toLowerCase();
+  const taken = new Set(to.map(a => a.address?.toLowerCase()));
+
+  const cc: MessageAddressObject[] = [];
+  if (all) {
+    for (const a of [...message.to, ...message.cc]) {
+      const address = a.address?.toLowerCase();
+      if (!address || address === own || taken.has(address)) continue;
+      taken.add(address);
+      cc.push(a);
+    }
+  }
+
+  const quoted = originalText(message).split("\n").map(line => line.startsWith(">") ? ">" + line : "> " + line).join("\n");
+  const date = formatDate(message.date);
+  const sender = formatAddress(message.from);
+
+  openCompose({
+    from: mailbox,
+    to: joinAddresses(to),
+    cc: joinAddresses(cc),
+    subject: prefixSubject(message.subject, "Re:", /^re:/i),
+    body: `\n\n${date ? `On ${date}, ` : ""}${sender} wrote:\n${quoted}\n`,
+    inReplyTo: message.messageId,
+    references: message.messageId ? [...(message.references ?? []), message.messageId] : message.references,
+  });
+}
+
+export function openForward(mailbox: string, message: MessageDetail) {
+  const header = [
+    "---------- Forwarded message ---------",
+    `From: ${formatAddress(message.from)}`,
+    `Date: ${formatDate(message.date)}`,
+    `Subject: ${message.subject ?? ""}`,
+    `To: ${message.to.map(formatAddress).join(", ")}`,
+    ...(message.cc.length > 0 ? [`Cc: ${message.cc.map(formatAddress).join(", ")}`] : []),
+  ].join("\n");
+
+  openCompose({
+    from: mailbox,
+    subject: prefixSubject(message.subject, "Fwd:", /^(fwd?|fw):/i),
+    body: `\n\n${header}\n\n${originalText(message)}\n`,
+  });
 }
 
 export function closeCompose() {

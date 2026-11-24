@@ -19,6 +19,10 @@ export interface MessageDetail extends Message {
   body: MessageBody,
   cc: MessageAddressObject[]
   bcc: MessageAddressObject[]
+  replyTo: MessageAddressObject[]
+  messageId?: string
+  inReplyTo?: string
+  references?: string[]
   attachments: AttachmentInfo[]
 }
 
@@ -38,6 +42,9 @@ export interface DraftContent {
   bcc?: string[]
   subject?: string
   text?: string
+  // threading headers of a reply
+  inReplyTo?: string
+  references?: string[]
 }
 
 export interface OutgoingMessage extends DraftContent {

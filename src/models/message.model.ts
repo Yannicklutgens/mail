@@ -16,6 +16,10 @@ export interface MessageDetail extends Message {
   body: MessageBody,
   cc: MessageAddressObject[]
   bcc: MessageAddressObject[]
+  replyTo: MessageAddressObject[]
+  messageId?: string
+  inReplyTo?: string
+  references?: string[]
   attachments: AttachmentInfo[]
 }
 
