@@ -313,7 +313,11 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
             </>}
             emphasized={showReadState && !message.seen}
             description={
-              <p><strong>{message.subject} • </strong>{message.preview}</p>
+              // one line on desktop ("subject • preview"), two lines on mobile, see MailboxFolderPage.css
+              <p className="msg-lines">
+                <span className="msg-subject">{message.subject}</span>
+                {message.preview && <span className="msg-preview">{message.preview}</span>}
+              </p>
             }
           />
           )

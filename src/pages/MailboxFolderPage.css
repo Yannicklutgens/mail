@@ -8,10 +8,43 @@
   white-space: nowrap;
 }
 
+/* message row description: subject + preview */
+.msg-subject {
+  font-weight: 600;
+}
+.msg-preview {
+  font-weight: 400;
+}
+.msg-preview::before {
+  content: " • ";
+}
+
 @media (max-width: 480px) {
   /* no room for greyed-out buttons: they appear once a row is selected */
   .folder-bulk:not(.has-selection),
   .folder-count-divider {
     display: none;
+  }
+
+  /* like a phone mail app: sender + date / subject / preview, each line cut off on its own */
+  .msg-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .msg-subject,
+  .msg-preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .msg-subject {
+    color: var(--text);
+  }
+  .list-item:not(.emphasized) .msg-subject {
+    font-weight: 400;
+  }
+  .msg-preview::before {
+    content: none;
   }
 }
