@@ -1,5 +1,5 @@
 import {useEffect, useSyncExternalStore} from "react";
-import {getMessage, getMessages} from "../services/mailboxUserService.ts";
+import {getMessage, getMessages, getPreviews} from "../services/mailboxUserService.ts";
 import type {Message, MessageDetail} from "../models/message.model.ts";
 import type {FolderEntry, FolderKey, MessageEntry, MessageKey, MessagesState} from "../models/state.model.ts";
 
@@ -39,7 +39,10 @@ export function loadMessages(mailbox: string, folder = "") {
   if (!state.messages[key]) setFolderEntry(key, {messages: [], status: "loading", hasMore: true, loadingMore: false})
 
   const job = getMessages(mailbox, folder, 0, PAGE_SIZE).then(messages => {
-    if (messages) setFolderEntry(key, {messages, status: "loaded", hasMore: messages.length === PAGE_SIZE, loadingMore: false})
+    if (messages) {
+      setFolderEntry(key, {messages, status: "loaded", hasMore: messages.length === PAGE_SIZE, loadingMore: false})
+      loadPreviews(key, folder, messages)
+    }
     else setFolderEntry(key, {...state.messages[key], status: "error", loadingMore: false})
   }).finally(() => folderJobs.delete(key))
 
@@ -64,10 +67,36 @@ export function loadMoreMessages(mailbox: string, folder = "") {
     // new mail shifts the offsets, so skip messages we already have
     const fresh = messages.filter(m => !current.messages.some(c => c.mailboxID === m.mailboxID && c.uid === m.uid))
     setFolderEntry(key, {messages: [...current.messages, ...fresh], status: "loaded", hasMore: messages.length === PAGE_SIZE, loadingMore: false})
+    loadPreviews(key, folder, fresh)
   }).finally(() => folderJobs.delete(key))
 
   folderJobs.set(key, job)
   return job
+}
+
+// The list comes without previews (they need the message body, slow on Gmail), so they're fetched
+// afterwards and merged in. One request per mailbox + folder: the all-inboxes view mixes mailboxes,
+// the starred view mixes folders (m.folder). A failure just leaves the previews empty.
+function loadPreviews(key: FolderKey, folder: string, messages: Message[]) {
+  const groups = new Map<string, {mailbox: string, folder: string, uids: number[]}>()
+  for (const m of messages) {
+    if (m.preview !== undefined) continue
+    const f = m.folder ?? folder
+    const group = groups.get(`${m.mailboxID}/${f}`) ?? {mailbox: m.mailboxID, folder: f, uids: []}
+    group.uids.push(m.uid)
+    groups.set(`${m.mailboxID}/${f}`, group)
+  }
+
+  for (const group of groups.values()) {
+    getPreviews(group.mailbox, group.folder, group.uids).then(previews => {
+      if (!previews) return
+      updateCachedMessages(key, list => list.map(m =>
+        m.mailboxID === group.mailbox && (m.folder ?? folder) === group.folder && previews[m.uid] !== undefined
+          ? {...m, preview: previews[m.uid]}
+          : m
+      ))
+    }).catch(console.log)
+  }
 }
 
 export function updateCachedMessages(key: FolderKey, fn: (m: Message[]) => Message[]) {

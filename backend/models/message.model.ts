@@ -4,7 +4,8 @@ import {UUID} from "node:crypto";
 export interface Message {
   uid: number,
   subject: string | undefined,
-  preview: string,
+  // left out of message lists until it's cached, the frontend loads it via the previews route
+  preview?: string,
   from: MessageAddressObject | undefined,
   to: MessageAddressObject[],
   date: string | Date | undefined,

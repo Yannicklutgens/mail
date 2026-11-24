@@ -1,7 +1,8 @@
 export interface Message {
   uid: number,
   subject: string | undefined,
-  preview: string;
+  // not in message lists until the server has it cached, Messages.store fills it in afterwards
+  preview?: string;
   from: MessageAddressObject | undefined,
   to: MessageAddressObject[],
   date: string | Date | undefined,

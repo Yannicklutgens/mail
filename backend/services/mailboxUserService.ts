@@ -82,14 +82,18 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
     if(rows.length > 0) {
 
       const mailboxRecord = rows[0];
+      const time = timer(`messages ${folder} ${offset}+${limit}`)
       const client = await getImapClient(mailboxRecord)
+      time("connection")
 
       const lock = await client.getMailboxLock(folder)
+      time("lock")
       try {
         const messages: Message[] = [];
 
         const total = client.mailbox ? client.mailbox.exists : 0;
         if (total === 0) return messages;
+        const uidValidity = client.mailbox ? client.mailbox.uidValidity : undefined
 
         // sort on received date instead of sequence number, a moved message gets the highest
         // sequence number in its new folder but keeps its internal date.
@@ -99,14 +103,15 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
         for await (const msg of client.fetch(`${from}:*`, {uid: true, internalDate: true})) {
           dates.push({uid: msg.uid, time: toTime(msg.internalDate)})
         }
+        time(`dates ${dates.length}`)
         dates.sort((a, b) => b.time - a.time || b.uid - a.uid)
         const page = dates.slice(offset, offset + limit).map(d => d.uid)
 
         if (page.length > 0) {
-          // collect first and parse afterwards, so parsing doesn't hold up the IMAP stream
-          const raw: FetchMessageObject[] = []
-          for await (const msg of client.fetch(page.join(","), LIST_FETCH, {uid: true})) raw.push(msg)
-          messages.push(...await Promise.all(raw.map(msg => toMessage(msg, mailboxid))))
+          for await (const msg of client.fetch(page.join(","), LIST_FETCH, {uid: true})) {
+            messages.push(toMessage(msg, mailboxid, folder, uidValidity))
+          }
+          time(`list ${page.length}`)
         }
         // the server returns them in uid order, put them back in date order
         return messages.sort((a, b) => page.indexOf(a.uid) - page.indexOf(b.uid));
@@ -164,9 +169,10 @@ export async function getStarredMessages(userid: string, mailboxid: string, offs
       const uids = page.filter(p => p.folder === folder).map(p => p.uid)
       const lock = await client.getMailboxLock(folder)
       try {
-        const raw: FetchMessageObject[] = []
-        for await (const msg of client.fetch(uids.join(","), LIST_FETCH, {uid: true})) raw.push(msg)
-        messages.push(...await Promise.all(raw.map(async msg => ({...await toMessage(msg, mailboxid), folder}))))
+        const uidValidity = client.mailbox ? client.mailbox.uidValidity : undefined
+        for await (const msg of client.fetch(uids.join(","), LIST_FETCH, {uid: true})) {
+          messages.push({...toMessage(msg, mailboxid, folder, uidValidity), folder})
+        }
       } finally {
         lock.release()
       }
@@ -180,13 +186,89 @@ export async function getStarredMessages(userid: string, mailboxid: string, offs
   }
 }
 
-const LIST_FETCH = {uid: true, envelope: true, flags: true, source: {start: 0, maxLength: 4096}} as const
+// No body here: envelope and flags come from the server's index, but any part of the body makes
+// Gmail load every message from storage (seconds for a page). Previews come separately, see getPreviews.
+const LIST_FETCH = {uid: true, envelope: true, flags: true} as const
+const PREVIEW_FETCH = {uid: true, source: {start: 0, maxLength: 4096}} as const
 
-async function toMessage(msg: FetchMessageObject, mailboxid: string): Promise<Message> {
+// Previews by mailbox/folder/uidValidity/uid. A message's text never changes under the same uid,
+// and uidValidity changes when a folder is reset, so entries can't go stale. Oldest dropped first.
+const PREVIEW_CACHE_SIZE = 20000
+const previewCache = new Map<string, string>()
+
+function previewKey(mailboxid: string, folder: string, uidValidity: bigint | undefined, uid: number) {
+  return `${mailboxid}:${folder}:${uidValidity ?? ""}:${uid}`
+}
+
+function cachePreview(key: string, preview: string) {
+  previewCache.delete(key)
+  previewCache.set(key, preview)
+  if(previewCache.size > PREVIEW_CACHE_SIZE) previewCache.delete(previewCache.keys().next().value!)
+}
+
+// IMAP_TIMING=1 logs how long each step of a request takes
+function timer(label: string) {
+  const start = performance.now()
+  let last = start
+  return (step: string) => {
+    if(!process.env.IMAP_TIMING) return
+    const now = performance.now()
+    console.log(`[imap] ${label} ${step}: ${Math.round(now - last)}ms (total ${Math.round(now - start)}ms)`)
+    last = now
+  }
+}
+
+// Previews for uids in one folder, fetched only for those not cached yet
+export async function getPreviews(userid: string, mailboxid: string, folder: string, uids: number[]) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
+      userid,
+      mailboxid
+    })
+    if(rows.length === 0) return null
+
+    const time = timer(`previews ${folder} (${uids.length})`)
+    const client = await getImapClient(rows[0])
+    const lock = await client.getMailboxLock(folder)
+    time("lock")
+    try {
+      const uidValidity = client.mailbox ? client.mailbox.uidValidity : undefined
+      const previews: Record<number, string> = {}
+      const missing: number[] = []
+      for(const uid of uids) {
+        const cached = previewCache.get(previewKey(mailboxid, folder, uidValidity, uid))
+        if(cached !== undefined) previews[uid] = cached
+        else missing.push(uid)
+      }
+
+      if(missing.length > 0) {
+        const raw: FetchMessageObject[] = []
+        for await (const msg of client.fetch(missing.join(","), PREVIEW_FETCH, {uid: true})) raw.push(msg)
+        time(`fetch ${missing.length}`)
+        await Promise.all(raw.map(async msg => {
+          const preview = await getPreview(msg.source)
+          previews[msg.uid] = preview
+          cachePreview(previewKey(mailboxid, folder, uidValidity, msg.uid), preview)
+        }))
+        time("parse")
+      }
+      return previews
+    } finally {
+      lock.release()
+    }
+  } catch (error) {
+    console.log(error)
+    return null
+  }
+}
+
+// call while the message's folder is locked, uidValidity comes from client.mailbox
+function toMessage(msg: FetchMessageObject, mailboxid: string, folder: string, uidValidity: bigint | undefined): Message {
   return {
     uid: msg.uid,
     subject: msg.envelope?.subject,
-    preview: await getPreview(msg.source),
+    preview: previewCache.get(previewKey(mailboxid, folder, uidValidity, msg.uid)),
     from: msg.envelope?.from?.[0],
     to: msg.envelope?.to ?? [],
     date: msg.envelope?.date,
@@ -360,7 +442,7 @@ export async function getAllMessages(userid: string, offset: number, limit: numb
 
   // each mailbox has its own connection, so they can load side by side
   const messages: Message[] = (await Promise.all(
-    mailboxes.map(mailbox => getMessages(mailbox.id, userid, "inbox", 0, offset + limit))
+    mailboxes.map(mailbox => getMessages(mailbox.id, userid, "INBOX", 0, offset + limit))
   )).flatMap(m => m ?? [])
 
   messages.sort((a,b) => toTime(b.date) - toTime(a.date))
@@ -397,11 +479,13 @@ export async function getMessage(userid: string, mailbox: string, folder: string
         }
 
         const parsed = await simpleParser(msg.source)
+        const preview = previewText(parsed.text, parsed.html)
+        cachePreview(previewKey(mailbox, folder, client.mailbox ? client.mailbox.uidValidity : undefined, msg.uid), preview)
 
         const message: MessageDetail = {
           uid: msg.uid,
           subject: msg.envelope?.subject,
-          preview: previewText(parsed.text, parsed.html),
+          preview,
           from: msg.envelope?.from?.[0],
           to: msg.envelope?.to ?? [],
           date: msg.envelope?.date,
