@@ -4,7 +4,7 @@ import {randomUUID, UUID} from "node:crypto";
 import {decrypt, encrypt} from "../utils/hash";
 import {simpleParser, Source} from "mailparser";
 import {MailboxRecord, MailServerConfig, ServerEndpoint} from "../models/mailbox.model";
-import {FetchMessageObject, ImapFlow} from "imapflow";
+import {FetchMessageObject, ImapFlow, ListResponse} from "imapflow";
 import {env} from "../config/env";
 import {Message, MessageDetail} from "../models/message.model";
 import {Folder, FolderStatus} from "../models/folder.model";
@@ -56,7 +56,10 @@ export async function logoutMailbox(email: string, userid: UUID) {
       user_id: userid,
       email: email
     })
-    for(const row of rows) await closeImapClient(row.id)
+    for(const row of rows) {
+      invalidateFolderStatus(row.id)
+      await Promise.all(CLIENT_KINDS.map(kind => closeImapClient(clientKey(row.id, kind))))
+    }
 
     await connection.query("DELETE FROM mailbox WHERE email = :email AND user_id = :user_id", {
       user_id: userid,
@@ -100,9 +103,10 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
         const page = dates.slice(offset, offset + limit).map(d => d.uid)
 
         if (page.length > 0) {
-          for await (const msg of client.fetch(page.join(","), LIST_FETCH, {uid: true})) {
-            messages.push(await toMessage(msg, mailboxid));
-          }
+          // collect first and parse afterwards, so parsing doesn't hold up the IMAP stream
+          const raw: FetchMessageObject[] = []
+          for await (const msg of client.fetch(page.join(","), LIST_FETCH, {uid: true})) raw.push(msg)
+          messages.push(...await Promise.all(raw.map(msg => toMessage(msg, mailboxid))))
         }
         // the server returns them in uid order, put them back in date order
         return messages.sort((a, b) => page.indexOf(a.uid) - page.indexOf(b.uid));
@@ -131,8 +135,9 @@ export async function getStarredMessages(userid: string, mailboxid: string, offs
       return null;
     }
 
-    const client = await getImapClient(rows[0])
-    const folders = (await client.list()).filter(folder =>
+    // walks every folder, so it gets its own connection and doesn't block the message list
+    const client = await getImapClient(rows[0], "background")
+    const folders = (await getFolderList(client)).filter(folder =>
       !folder.flags.has("\\Noselect") && !folder.flags.has("\\NonExistent") &&
       folder.specialUse !== "\\Trash" && folder.specialUse !== "\\Junk"
     )
@@ -159,9 +164,9 @@ export async function getStarredMessages(userid: string, mailboxid: string, offs
       const uids = page.filter(p => p.folder === folder).map(p => p.uid)
       const lock = await client.getMailboxLock(folder)
       try {
-        for await (const msg of client.fetch(uids.join(","), LIST_FETCH, {uid: true})) {
-          messages.push({...await toMessage(msg, mailboxid), folder})
-        }
+        const raw: FetchMessageObject[] = []
+        for await (const msg of client.fetch(uids.join(","), LIST_FETCH, {uid: true})) raw.push(msg)
+        messages.push(...await Promise.all(raw.map(async msg => ({...await toMessage(msg, mailboxid), folder}))))
       } finally {
         lock.release()
       }
@@ -175,7 +180,7 @@ export async function getStarredMessages(userid: string, mailboxid: string, offs
   }
 }
 
-const LIST_FETCH = {uid: true, envelope: true, flags: true, source: {start: 0, maxLength: 8192}} as const
+const LIST_FETCH = {uid: true, envelope: true, flags: true, source: {start: 0, maxLength: 4096}} as const
 
 async function toMessage(msg: FetchMessageObject, mailboxid: string): Promise<Message> {
   return {
@@ -218,7 +223,7 @@ export async function getFolders(userid: string, mailboxid: string) {
   // no counts here: servers without LIST-STATUS (Gmail) need a STATUS per folder, which takes seconds.
   // They come from getFolderStatus, which the frontend loads afterwards
   const client = await getImapClient(mailbox)
-  const folderList = await client.list()
+  const folderList = await getFolderList(client)
   const folders: Folder[] = []
 
   folderList.map(folder => folders.push({
@@ -247,7 +252,7 @@ export async function createFolder(userid: string, mailboxid: string, name: stri
     }
 
     const client = await getImapClient(rows[0])
-    const folders = await client.list()
+    const folders = await getFolderList(client)
     const delimiter = folders[0]?.delimiter || "/"
 
     // a typed "a/b" would quietly create a nested folder
@@ -263,6 +268,8 @@ export async function createFolder(userid: string, mailboxid: string, name: stri
     if(folders.some(f => f.path.toLowerCase() === path.toLowerCase())) return "exists"
 
     await client.mailboxCreate(parent ? [parent, name] : name)
+    await invalidateFolderLists(mailboxid)
+    invalidateFolderStatus(mailboxid)
     return true
   } catch (error) {
     console.log(error)
@@ -285,7 +292,7 @@ export async function deleteFolder(userid: string, mailboxid: string, path: stri
     }
 
     const client = await getImapClient(rows[0])
-    const folders = await client.list()
+    const folders = await getFolderList(client)
     const folder = folders.find(f => f.path === path)
 
     if(!folder) return "missing"
@@ -293,6 +300,8 @@ export async function deleteFolder(userid: string, mailboxid: string, path: stri
     if(folders.some(f => f.parentPath === path)) return "has-children"
 
     await client.mailboxDelete(path)
+    await invalidateFolderLists(mailboxid)
+    invalidateFolderStatus(mailboxid)
     return true
   } catch (error) {
     console.log(error)
@@ -308,15 +317,31 @@ export async function getFolderStatus(userid: string, mailboxid: string) {
       mailboxid
     })
     if(rows.length > 0) {
-      const client = await getImapClient(rows[0])
-      const folderList = await client.list({ statusQuery: { messages: true, unseen: true } })
+      const cached = folderStatusCache.get(mailboxid)
+      if(cached && (cached.running || Date.now() - cached.at < STATUS_TTL)) return await cached.status
 
-      const status: FolderStatus[] = folderList.map(folder => ({
-        path: folder.path,
-        messages: folder.status?.messages ?? 0,
-        unseen: folder.status?.unseen ?? 0,
-      }))
-      return status
+      // servers without LIST-STATUS (Gmail) get a STATUS per folder, which takes seconds,
+      // so this runs on its own connection and doesn't hold up the message list
+      const status = (async () => {
+        const client = await getImapClient(rows[0], "background")
+        const folderList = await client.list({ statusQuery: { messages: true, unseen: true } })
+        return folderList.map((folder): FolderStatus => ({
+          path: folder.path,
+          messages: folder.status?.messages ?? 0,
+          unseen: folder.status?.unseen ?? 0,
+        }))
+      })()
+      const entry = {status, at: 0, running: true}
+      folderStatusCache.set(mailboxid, entry)
+      try {
+        const result = await status
+        entry.at = Date.now()
+        entry.running = false
+        return result
+      } catch (error) {
+        if(folderStatusCache.get(mailboxid) === entry) folderStatusCache.delete(mailboxid)
+        throw error
+      }
     } else {
       return null;
     }
@@ -333,12 +358,10 @@ export async function getAllMessages(userid: string, offset: number, limit: numb
     return null
   }
 
-  const messages: Message[] = []
-
-  for(let i = 0; i<mailboxes.length; i++) {
-    const inboxMessages = await getMessages(mailboxes[i].id, userid, "inbox", 0, offset + limit) ?? []
-    messages.push(...inboxMessages)
-  }
+  // each mailbox has its own connection, so they can load side by side
+  const messages: Message[] = (await Promise.all(
+    mailboxes.map(mailbox => getMessages(mailbox.id, userid, "inbox", 0, offset + limit))
+  )).flatMap(m => m ?? [])
 
   messages.sort((a,b) => toTime(b.date) - toTime(a.date))
   return messages.slice(offset, offset + limit)
@@ -378,7 +401,7 @@ export async function getMessage(userid: string, mailbox: string, folder: string
         const message: MessageDetail = {
           uid: msg.uid,
           subject: msg.envelope?.subject,
-          preview: await getPreview(msg.source),
+          preview: previewText(parsed.text, parsed.html),
           from: msg.envelope?.from?.[0],
           to: msg.envelope?.to ?? [],
           date: msg.envelope?.date,
@@ -442,7 +465,7 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
             await client.messageDelete(messageID, {uid: true})
             break
           case "move":
-            const folders = await client.list()
+            const folders = await getFolderList(client)
 
             if(folders.find(folder => folder.path === action.actionOptions.to)) {
               restoreFlags = await moveKeepingFlags(client, String(messageID), action.actionOptions.to)
@@ -454,6 +477,7 @@ export async function updateMessage(userid: string, mailbox: string, folder: str
       } finally {
         lock.release();
         await restoreFlags?.().catch(console.log)
+        invalidateFolderStatus(mailbox)
       }
       return true;
     } else {
@@ -507,7 +531,7 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
               break
             case "move": {
               if (messages.length > 1) return null;
-              const folders = await client.list()
+              const folders = await getFolderList(client)
               if (folders.find(folder => folder.path === action.actionOptions.to)) {
                 restoreFlags = await moveKeepingFlags(client, messages[i].ids.join(","), action.actionOptions.to)
               } else {
@@ -519,6 +543,7 @@ export async function bulkUpdateMessages(userid: string, folder: string, message
         } finally {
           lock.release();
           await restoreFlags?.().catch(console.log)
+          invalidateFolderStatus(mailboxRecord.id)
         }
 
       }
@@ -572,6 +597,7 @@ export async function sendMessage(userid: string, mailbox: string, message: Outg
       } catch (error) {
         console.log(error)
       }
+      invalidateFolderStatus(mailbox)
       return true;
     } else {
       return null;
@@ -608,6 +634,7 @@ export async function saveDraft(userid: string, mailbox: string, draft: DraftCon
         }
       }
 
+      invalidateFolderStatus(mailbox)
       if(!result || !result.uid) {
         console.log("Draft saved but server did not return a uid (no UIDPLUS?)")
         return null
@@ -641,6 +668,7 @@ export async function deleteDraft(userid: string, mailbox: string, draftUid: num
       } finally {
         lock.release()
       }
+      invalidateFolderStatus(mailbox)
       return true;
     } else {
       return null;
@@ -666,7 +694,7 @@ async function buildRaw(from: string, message: DraftContent, isDraft: boolean) {
 }
 
 async function findSpecialFolder(client: ImapFlow, specialUse: string, fallback: string) {
-  const folders = await client.list()
+  const folders = await getFolderList(client)
   return folders.find(folder => folder.specialUse === specialUse)?.path ?? fallback
 }
 
@@ -708,20 +736,28 @@ function getTransportFromMailbox(mailbox: MailboxRecord) {
   })
 }
 
-// One open IMAP connection per mailbox, so requests don't each pay for TLS + login
-// (1-2s against Gmail). imapflow queues mailbox locks, so requests can share it.
+// Open IMAP connections per mailbox, so requests don't each pay for TLS + login (1-2s against Gmail).
+// imapflow runs one command at a time, so slow background work (folder counts, starred across all
+// folders) gets its own "background" connection and doesn't hold up the message list.
 const IDLE_TIMEOUT = 5 * 60 * 1000
+type ClientKind = "main" | "background"
+const CLIENT_KINDS: ClientKind[] = ["main", "background"]
 const imapClients = new Map<string, {client: Promise<ImapFlow>, timer?: NodeJS.Timeout}>()
 
-async function getImapClient(mailbox: MailboxRecord) {
-  const cached = imapClients.get(mailbox.id)
+function clientKey(mailboxid: string, kind: ClientKind) {
+  return `${mailboxid}:${kind}`
+}
+
+async function getImapClient(mailbox: MailboxRecord, kind: ClientKind = "main") {
+  const key = clientKey(mailbox.id, kind)
+  const cached = imapClients.get(key)
   if(cached) {
     const client = await cached.client.catch(() => null)
     if(client?.usable) {
-      touchImapClient(mailbox.id)
+      touchImapClient(key)
       return client
     }
-    imapClients.delete(mailbox.id)
+    imapClients.delete(key)
   }
 
   const client = new ImapFlow({
@@ -734,51 +770,82 @@ async function getImapClient(mailbox: MailboxRecord) {
   // without an error listener a dropped connection would crash the process
   client.on("error", error => {
     console.log(error)
-    dropImapClient(mailbox.id, client)
+    dropImapClient(key, client)
   })
-  client.on("close", () => dropImapClient(mailbox.id, client))
+  client.on("close", () => dropImapClient(key, client))
 
   const connecting = client.connect().then(() => client)
-  imapClients.set(mailbox.id, {client: connecting})
+  imapClients.set(key, {client: connecting})
   try {
     await connecting
   } catch (error) {
-    dropImapClient(mailbox.id, client)
+    dropImapClient(key, client)
     throw error
   }
-  touchImapClient(mailbox.id)
+  touchImapClient(key)
   return client
 }
 
 // (re)start the idle timer, the connection is closed after 5 minutes without use
-function touchImapClient(mailboxid: string) {
-  const entry = imapClients.get(mailboxid)
+function touchImapClient(key: string) {
+  const entry = imapClients.get(key)
   if(!entry) return
   clearTimeout(entry.timer)
-  entry.timer = setTimeout(() => closeImapClient(mailboxid), IDLE_TIMEOUT)
+  entry.timer = setTimeout(() => closeImapClient(key), IDLE_TIMEOUT)
 }
 
 // only remove the entry when it still belongs to this client, a newer one may have replaced it
-function dropImapClient(mailboxid: string, client: ImapFlow) {
-  const entry = imapClients.get(mailboxid)
+function dropImapClient(key: string, client: ImapFlow) {
+  const entry = imapClients.get(key)
   if(!entry) return
   entry.client.then(c => {
-    if(c === client && imapClients.get(mailboxid) === entry) {
+    if(c === client && imapClients.get(key) === entry) {
       clearTimeout(entry.timer)
-      imapClients.delete(mailboxid)
+      imapClients.delete(key)
     }
   }).catch(() => {
-    if(imapClients.get(mailboxid) === entry) imapClients.delete(mailboxid)
+    if(imapClients.get(key) === entry) imapClients.delete(key)
   })
 }
 
-async function closeImapClient(mailboxid: string) {
-  const entry = imapClients.get(mailboxid)
+async function closeImapClient(key: string) {
+  const entry = imapClients.get(key)
   if(!entry) return
   clearTimeout(entry.timer)
-  imapClients.delete(mailboxid)
+  imapClients.delete(key)
   const client = await entry.client.catch(() => null)
   await client?.logout().catch(() => {})
+}
+
+// LIST result per connection: it hardly changes and is needed for every trash/move/send.
+// Cleared on folder create/delete, and gone together with the connection.
+const folderLists = new WeakMap<ImapFlow, Promise<ListResponse[]>>()
+
+function getFolderList(client: ImapFlow) {
+  let list = folderLists.get(client)
+  if(!list) {
+    list = client.list()
+    list.catch(() => folderLists.delete(client))
+    folderLists.set(client, list)
+  }
+  return list
+}
+
+// after creating/deleting a folder, every connection of the mailbox has a stale list
+async function invalidateFolderLists(mailboxid: string) {
+  for(const kind of CLIENT_KINDS) {
+    const client = await imapClients.get(clientKey(mailboxid, kind))?.client.catch(() => null)
+    if(client) folderLists.delete(client)
+  }
+}
+
+// Folder counts are slow on servers without LIST-STATUS, so keep them for a minute.
+// Actions that change counts clear them, so the reload the frontend does afterwards is fresh.
+const STATUS_TTL = 60 * 1000
+const folderStatusCache = new Map<string, {status: Promise<FolderStatus[]>, at: number, running: boolean}>()
+
+function invalidateFolderStatus(mailboxid: string) {
+  folderStatusCache.delete(mailboxid)
 }
 
 // undefined = the server from .env
@@ -810,10 +877,13 @@ async function getPreview(source: Source | undefined) {
   if (!source) {
     return ""
   }
-  let parsed = await simpleParser(source)
-  let text = parsed.text;
-  if (!text && parsed.html) {
-    text = parsed.html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ');
+  const parsed = await simpleParser(source)
+  return previewText(parsed.text, parsed.html)
+}
+
+function previewText(text: string | undefined, html: string | false | undefined) {
+  if (!text && html) {
+    text = html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ');
   }
   return (text || '').replace(/\s+/g, ' ').trim().slice(0, 150);
 }
