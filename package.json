@@ -11,7 +11,7 @@
     "build:android": "tsc -b && vite build --mode android && cap sync android",
     "android": "npm run build:android && cap open android",
     "apk": "npm run build:android && cd android && ./gradlew assembleDebug",
-    "assets:android": "capacitor-assets generate --android --iconBackgroundColor \"#0c0c0d\" --iconBackgroundColorDark \"#0c0c0d\" --splashBackgroundColor \"#0c0c0d\" --splashBackgroundColorDark \"#0c0c0d\""
+    "assets:android": "capacitor-assets generate --android --iconBackgroundColor \"#111113\" --iconBackgroundColorDark \"#111113\" --splashBackgroundColor \"#111113\" --splashBackgroundColorDark \"#111113\""
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",
