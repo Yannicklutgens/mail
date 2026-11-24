@@ -16,7 +16,7 @@ import {getUpload} from "./attachmentStore";
 import {DraftContent, OutgoingMessage} from "../models/message.model";
 
 export async function loginMailbox(email: string, password: string, userid: UUID, server?: MailServerConfig) {
-  const login = server?.username || email
+  const login = email
   const client = new ImapFlow({...imapOptions(server?.imap), auth: {user: login, pass: password}})
   try {
     await client.connect()
@@ -692,7 +692,10 @@ export async function sendMessage(userid: string, mailbox: string, message: Outg
       const transporter = getTransportFromMailbox(mailboxRecord)
       await transporter.sendMail({
         envelope: {
-          from: mailboxRecord.email,
+          from: {
+            name: mailboxRecord.username || mailboxRecord.email.split("@")[0],
+            address: mailboxRecord.email
+          },
           to: [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])]
         },
         raw
@@ -855,7 +858,7 @@ function getTransportFromMailbox(mailbox: MailboxRecord) {
   return createTransport({
     ...smtpOptions(recordEndpoint(mailbox.smtp_host, mailbox.smtp_port, mailbox.smtp_secure)),
     auth: {
-      user: mailbox.username || mailbox.email,
+      user: mailbox.email,
       pass: decrypt(mailbox.password_cipher)
     }
   })
@@ -888,7 +891,7 @@ async function getImapClient(mailbox: MailboxRecord, kind: ClientKind = "main") 
   const client = new ImapFlow({
     ...imapOptions(recordEndpoint(mailbox.imap_host, mailbox.imap_port, mailbox.imap_secure)),
     auth: {
-      user: mailbox.username || mailbox.email,
+      user: mailbox.email,
       pass: decrypt(mailbox.password_cipher)
     }
   })
