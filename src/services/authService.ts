@@ -1,9 +1,13 @@
-import {api} from "../api/client.ts";
+import {api, isOfflineResponse} from "../api/client.ts";
 import type {LoginError, LoginSuccess} from "../models/response/login.model.ts";
 import {useSyncExternalStore} from "react";
 import type {AuthState} from "../models/state.model.ts";
-import {Role} from "../models/user.model.ts";
+import {Role, type User} from "../models/user.model.ts";
 import {resetMessages} from "../stores/Messages.store.ts";
+import {Preferences} from "@capacitor/preferences";
+import {isNative} from "../platform.ts";
+import {clearOfflineData, setOfflineUser} from "../offline/db.ts";
+import {markUnlocked} from "../stores/AppLock.store.ts";
 
 let state: AuthState = {
   user: null,
@@ -16,9 +20,31 @@ const listeners = new Set<() => void>();
 
 function setState(next: AuthState) {
   state = next;
+  setOfflineUser(next.user?.id ?? null);
   listeners.forEach((l) => l());
 }
 
+// Android app: the refresh token can't be a cookie there (other origin), so it's kept with the
+// last user in the app's private storage. The user is also what lets the app start offline.
+const SESSION_KEY = "session";
+interface StoredSession { refresh_token: string; user: User }
+
+async function loadSession(): Promise<StoredSession | null> {
+  if(!isNative) return null;
+  const {value} = await Preferences.get({key: SESSION_KEY});
+  return value ? JSON.parse(value) : null;
+}
+
+async function saveSession(data: LoginSuccess) {
+  if(!isNative || !data.refresh_token) return;
+  await Preferences.set({key: SESSION_KEY, value: JSON.stringify({refresh_token: data.refresh_token, user: data.user})});
+}
+
+async function clearSession() {
+  if(!isNative) return;
+  await Preferences.remove({key: SESSION_KEY});
+  await clearOfflineData();
+}
 
 export async function login(username: string, password: string) {
   if(username.trim() === "" || password.trim() === "") {
@@ -27,16 +53,16 @@ export async function login(username: string, password: string) {
 
   const res = await api.post("/auth/login", {username, password})
 
-
   if(res.status === 200) {
     const loginResponse: LoginSuccess = await res.json()
-    console.log(loginResponse)
+    await saveSession(loginResponse)
+    // just typed the password, no need for the app lock right away
+    markUnlocked()
     setState({ user: loginResponse.user, status: "authenticated"})
     access_token = loginResponse.access_token
-
-    // const test = await api.post("/auth/me", {refresh_token: loginResponse.refresh_token})
-    // console.log(await test.json())
     return true;
+  } else if(isOfflineResponse(res)) {
+    throw new Error("You're offline");
   } else {
     const loginErrorResponse: LoginError = await res.json()
     throw new Error(loginErrorResponse.message);
@@ -45,11 +71,13 @@ export async function login(username: string, password: string) {
 
 export async function logout() {
   try {
-    await api.post("/auth/logout");
+    const session = await loadSession();
+    await api.post("/auth/logout", session ? {refresh_token: session.refresh_token} : undefined);
   } catch {
 
   } finally {
     access_token = null;
+    await clearSession()
     resetMessages()
     setState({user: null, status: "unauthenticated"})
   }
@@ -87,15 +115,24 @@ let bootstrapPromise: Promise<boolean> | null = null;
 export function bootstrap(): Promise<boolean> {
   if (!bootstrapPromise) {
     bootstrapPromise = (async () => {
-      const res = await api.post("/auth/me");
+      const session = await loadSession();
+      const res = await api.post("/auth/me", session ? {refresh_token: session.refresh_token} : undefined);
       if (res.ok) {
         const data: LoginSuccess = await res.json();
+        // the refresh token is replaced on every use
+        await saveSession(data);
         access_token = data.access_token;
-        console.log(access_token)
         setState({ user: data.user, status: "authenticated" });
         return true;
+      } else if (isOfflineResponse(res) && session) {
+        // Android app without a connection: carry on with the saved user and the offline cache.
+        // The first request once online gets a 401 and comes back here for a real token.
+        access_token = null;
+        if (state.user?.id !== session.user.id) setState({ user: session.user, status: "authenticated" });
+        return false;
       } else {
         access_token = null;
+        if (session) await clearSession();
         setState({ user: null, status: "unauthenticated" });
         return false;
       }

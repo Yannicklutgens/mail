@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mail</string>
+    <string name="title_activity_main">Mail</string>
+    <string name="package_name">nl.jannes64.mail</string>
+    <string name="custom_url_scheme">nl.jannes64.mail</string>
+</resources>

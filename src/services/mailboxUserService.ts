@@ -50,8 +50,9 @@ export async function getMessages(mailbox: string, folder: string = "", offset: 
   }
 }
 
-export async function getMessage(mailbox: string, folder: string, message: number) {
-  const res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/${message}`)
+// peek: don't mark it read (background download for offline reading)
+export async function getMessage(mailbox: string, folder: string, message: number, peek = false) {
+  const res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/${message}${peek ? "?peek=1" : ""}`)
   if(res.status === 200) {
     const json: MessageDetail = await res.json()
     return json

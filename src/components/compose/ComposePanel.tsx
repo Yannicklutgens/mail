@@ -7,6 +7,7 @@ import {deleteDraft, saveDraft, sendMessage} from "../../services/mailboxUserSer
 import {useUserMailboxes} from "../../stores/UserMailbox.store.ts";
 import {loadMessages} from "../../stores/Messages.store.ts";
 import "./ComposePanel.css";
+import {OFFLINE_LABEL, useOnline} from "../../stores/Network.store.ts";
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -98,11 +99,14 @@ function ComposeWindow() {
   }
 
   // Autosave a little after the last change
+  // Android app offline: drafts can't be saved, the text stays in the window and is saved once back online
+  const online = useOnline();
+
   useEffect(() => {
-    if (sending) return;
+    if (sending || !online) return;
     const timer = setTimeout(() => queueSave(draft), AUTOSAVE_DELAY);
     return () => clearTimeout(timer);
-  }, [draft, sending]);
+  }, [draft, sending, online]);
 
   const minimized = mode === "minimized";
   const maximized = mode === "maximized";
@@ -234,7 +238,7 @@ function ComposeWindow() {
 
             <div className="compose-footer">
               <div className="compose-footer-start">
-                <Button variant="primary" icon="send" iconPosition="end" onClick={handleSend} disabled={sending}>
+                <Button variant="primary" icon="send" iconPosition="end" onClick={handleSend} disabled={sending || !online} label={online ? undefined : OFFLINE_LABEL}>
                   {sending ? "Sending…" : "Send"}
                 </Button>
                 {sendError ? (

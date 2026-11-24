@@ -23,10 +23,12 @@ import RegistrationPage from "./pages/RegistrationPage.tsx";
 import MailboxFolderPage from "./pages/MailboxFolderPage.tsx";
 import ViewMessagePage from "./pages/viewMessage/ViewMessagePage.tsx";
 import SettingsPage from "./pages/settings/SettingsPage.tsx";
+import AppLock from "./components/AppLock.tsx";
 
 export default function App() {
 
   return (
+    <AppLock>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register/:token" element={<RegistrationPage />} />
@@ -55,5 +57,6 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
+    </AppLock>
   );
 }

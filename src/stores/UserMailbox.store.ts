@@ -2,6 +2,8 @@ import type {UserMailboxState} from "../models/state.model.ts";
 import type {UserMailbox} from "../models/mailbox.model.ts";
 import {getFolderStatus, getMailboxes} from "../services/mailboxUserService.ts";
 import {useSyncExternalStore} from "react";
+import {isOnline, onReconnect} from "./Network.store.ts";
+import {loadCachedMailboxes, offlineEnabled, saveMailboxes} from "../offline/db.ts";
 
 let state: UserMailboxState = {
   mailboxes: [],
@@ -29,6 +31,13 @@ export function loadMailboxes(): Promise<boolean> {
         })
         // counts fill in afterwards, so a slow mailbox doesn't hold up the sidebar
         mailboxes.forEach(m => loadFolderStatus(m.id))
+        if(offlineEnabled) saveMailboxes(mailboxes)
+        return true;
+      }
+      // Android app without a connection: the saved mailboxes and folders, with their last counts
+      const cached = offlineEnabled && !isOnline() ? await loadCachedMailboxes() : undefined
+      if(cached) {
+        setState({mailboxes: cached, status: "loaded"})
         return true;
       } else {
         setState({
@@ -60,8 +69,14 @@ export async function loadFolderStatus(mailboxId: string) {
       })
     })
   })
+  if(offlineEnabled) saveMailboxes(state.mailboxes)
   return true
 }
+
+// back online: the sidebar may have come from the offline cache
+onReconnect(() => {
+  if(state.status === "loaded") loadMailboxes()
+})
 
 // "\\Sent", "\\Drafts", ... for a folder path, falling back to the folder name for servers without special-use flags
 export function getFolderSpecialUse(mailboxes: UserMailbox[], mailboxId: string | undefined, path: string | undefined) {

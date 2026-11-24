@@ -16,6 +16,7 @@ import {getFolderSpecialUse, hasNoReadState, useUserMailboxes} from "../stores/U
 import {openDraft} from "../stores/Compose.store.ts";
 import {buildFolderTree, folderMenuItems} from "../utils/folders.ts";
 import "./MailboxFolderPage.css";
+import {OFFLINE_LABEL, useOnline} from "../stores/Network.store.ts";
 
 type Filter = "all" | "unread" | "starred"
 const SEARCH_DELAY = 400
@@ -50,7 +51,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
     : undefined, [filter, query])
   const filtering = view !== undefined
 
-  const {messages, status, hasMore, loadingMore} = useFolderMessages(mailbox, folder, view)
+  const {messages, status, hasMore, loadingMore, offline} = useFolderMessages(mailbox, folder, view)
   const loadMoreRef = useRef<HTMLDivElement>(null)
 
   // the starred view has no count from the server, otherwise: all inboxes sums every INBOX, a folder uses its own count
@@ -86,7 +87,10 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
     to => menuMessage && sendMoveMessage(menuMessage.mailboxID, folderOf(menuMessage), menuMessage.uid, to)
   )
 
-  const { onContextMenu, menu } = useContextMenu([
+  // Android app without a connection: the list comes from the offline cache and can't be changed
+  const online = useOnline()
+
+  const { onContextMenu, menu } = useContextMenu(!online ? [] : [
     ...(showReadState ? [{ label: "Mark as read", icon: "mail-open", onSelect: () => menuMessage && sendReadMessage(menuMessage.mailboxID, folderOf(menuMessage), menuMessage.uid) }] : []),
     { label: menuMessage?.flagged ? "Remove star" : "Star", icon: "star", onSelect: () => menuMessage && sendStarMessage(menuMessage.mailboxID, folderOf(menuMessage), menuMessage.uid, !menuMessage.flagged) },
     { label: "Move to", icon: "folder", items: moveTargets },
@@ -228,15 +232,15 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
             {!isStarred && <option value="starred">Starred</option>}
           </Select>
           {/* on mobile only shown once something is selected, see MailboxFolderPage.css */}
-          <span className={"folder-bulk" + (selected.length > 0 ? " has-selection" : "")}>
+          {online && <span className={"folder-bulk" + (selected.length > 0 ? " has-selection" : "")}>
             {showReadState && <>
               <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "read"})} />
               <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "unread"})} />
             </>}
             <Button icon="star" label="Star" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "star"})} />
             <Button icon="trash" label={isTrash ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: isTrash ? "delete" : "trash"})}/>
-          </span>
-          <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => refresh()} />
+          </span>}
+          <Button icon="refresh" label={online ? "Refresh" : OFFLINE_LABEL} iconType="outline" borderless disabled={!online} onClick={() => refresh()} />
           <Divider orientation="vertical" className="folder-count-divider" />
           <p className="folder-count">{filtering ? `${messages.length}${hasMore ? "+" : ""} results` : `${messages.length} / ${totalMessages}`}</p>
         </>
@@ -245,7 +249,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
         {status === "loading" ? (
           <p className="muted">Loading Messages</p>
         ) : status === "error" ? (
-            <p className="error-text">Messages failed to load</p>
+            <p className={offline ? "muted" : "error-text"}>{offline ? "This folder isn't available offline" : "Messages failed to load"}</p>
         ) : messages.length === 0 ? (
             <p className="muted">{filtering ? "No messages match" : "No messages"}</p>
         ) : ( messages.map(message => {
@@ -260,8 +264,9 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
                 icon="star"
                 iconType={message.flagged ? "solid" : "outline"}
                 color={message.flagged ? "warning" : "muted"}
-                label={message.flagged ? "Remove star" : "Star"}
+                label={!online ? OFFLINE_LABEL : message.flagged ? "Remove star" : "Star"}
                 borderless
+                disabled={!online}
                 onClick={e => {
                   // the row is a link, don't open the message
                   e.preventDefault()
@@ -283,7 +288,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
             meta={
               <p className="muted" title={toTime(message.date)}>{toListTime(message.date)}</p>
             }
-            trailing={<>
+            trailing={online && <>
               {showReadState && (
                 <Button
                   icon={message.seen ? "mail-unread" : "mail-open"}

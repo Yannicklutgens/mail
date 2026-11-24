@@ -26,6 +26,7 @@ import ComposePanel from "./compose/ComposePanel.tsx";
 import FolderModal from "./FolderModal.tsx";
 import WarningPopup from "./WarningPopup.tsx";
 import {deleteFolder} from "../services/mailboxUserService.ts";
+import {OFFLINE_LABEL, useOnline} from "../stores/Network.store.ts";
 
 const COLLAPSED_KEY = "mail.collapsedFolders";
 
@@ -147,8 +148,12 @@ export default function UserLayout() {
   const [deleteTarget, setDeleteTarget] = useState<Folder | null>(null)
   const isGmail = !!mailboxes.find(m => m.id === mailboxId)?.folders.some(f => f.specialUse === "\\All")
 
-  // "New folder" is always there, so the menu has items before the first right-click sets menuFolder
-  const { onContextMenu: openFolderMenu, menu: folderMenu } = useContextMenu([
+  // Android app without a connection: mail can be read from the offline cache, nothing can be changed
+  const online = useOnline()
+
+  // "New folder" is always there, so the menu has items before the first right-click sets menuFolder.
+  // Offline there's no menu at all.
+  const { onContextMenu: openFolderMenu, menu: folderMenu } = useContextMenu(!online ? [] : [
     { label: "New folder", icon: "add", onSelect: () => setFolderModal({}) },
     ...(menuFolder?.folder.selectable ? [{ label: "New subfolder", icon: "folder", onSelect: () => setFolderModal({parent: menuFolder.folder}) }] : []),
     ...(menuFolder && canDelete(menuFolder) ? ["divider" as const, { label: "Delete folder", icon: "trash", danger: true, onSelect: () => setDeleteTarget(menuFolder.folder) }] : []),
@@ -192,7 +197,7 @@ export default function UserLayout() {
       <Sidebar open={menuOpen}>
         <Brand>Mail</Brand>
         <SidebarNav>
-          <Button icon="pencil" iconType="outline" variant="primary" onClick={() => { openCompose(); setMenuOpen(false) }}>Compose</Button>
+          <Button icon="pencil" iconType="outline" variant="primary" disabled={!online} label={online ? undefined : OFFLINE_LABEL} onClick={() => { openCompose(); setMenuOpen(false) }}>Compose</Button>
           <Divider orientation="horizontal"/>
           <NavLink to="/mail/all" className={navClass} onClick={() => setMenuOpen(false)}>
             All Inboxes
@@ -229,7 +234,7 @@ export default function UserLayout() {
                 )}
               </Fragment>
             ))}
-            {mailboxId && mailboxId !== "all" && folders.length > 0 && (
+            {online && mailboxId && mailboxId !== "all" && folders.length > 0 && (
               <Button variant="link" icon="add" onClick={() => setFolderModal({})}>New folder</Button>
             )}
           </SidebarGroup>
@@ -244,6 +249,11 @@ export default function UserLayout() {
         </SidebarUser>
       </Sidebar>
       <Content>
+        {!online && (
+          <div className="offline-bar" role="status">
+            <Icon name="cloud-offline" type="outline" /> Offline – showing saved mail
+          </div>
+        )}
         <Page>
           <Outlet />
         </Page>

@@ -1,3 +1,16 @@
+/* Android app without a connection, see Network.store */
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-bottom: 1px solid var(--warning-border);
+}
+
 /* folder tree in the sidebar */
 .folder-row {
   display: flex;

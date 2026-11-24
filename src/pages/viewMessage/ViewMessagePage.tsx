@@ -13,6 +13,7 @@ import {
   useMessageDetail
 } from "../../stores/Messages.store.ts";
 import MessageBody from "./MessageBody.tsx";
+import {OFFLINE_LABEL, useOnline} from "../../stores/Network.store.ts";
 
 export default function ViewMessagePage() {
 
@@ -21,7 +22,8 @@ export default function ViewMessagePage() {
   const {mailbox, folder, messageid} = params
 
   const uid = messageid !== undefined ? Number(messageid) : undefined
-  const {message, status} = useMessageDetail(mailbox, folder, uid)
+  const {message, status, offline} = useMessageDetail(mailbox, folder, uid)
+  const online = useOnline()
 
   const navigate = useNavigate()
   const {mailboxes} = useUserMailboxes()
@@ -83,32 +85,37 @@ export default function ViewMessagePage() {
     {status === "loading" && !message ? (
     <p>Loading message</p>
     ) : !message ? (
-      <p>Message error</p>
+      offline
+        ? <p className="muted">This message isn't available offline. Open it once while online to keep a copy.</p>
+        : <p>Message error</p>
     ) : (
     <>
       <Panel
         headerStart={
           <>
             <Button icon="arrow-back" label="Back" iconType="outline" borderless onClick={() => navigate(folderUrl)}/>
-            {showReadState && <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless onClick={() => sendUnreadMessage()} />}
-            <Button
-              icon="star"
-              iconType={message.flagged ? "solid" : "outline"}
-              color={message.flagged ? "warning" : undefined}
-              label={message.flagged ? "Remove star" : "Star"}
-              borderless
-              onClick={() => sendStarMessage(!message.flagged)}
-            />
-            <Button icon="trash" label="Move to trash" iconType="outline" borderless onClick={() => sendTrashMessage()} />
+            {/* offline (Android app): read-only copy from the offline cache */}
+            {online && <>
+              {showReadState && <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless onClick={() => sendUnreadMessage()} />}
+              <Button
+                icon="star"
+                iconType={message.flagged ? "solid" : "outline"}
+                color={message.flagged ? "warning" : undefined}
+                label={message.flagged ? "Remove star" : "Star"}
+                borderless
+                onClick={() => sendStarMessage(!message.flagged)}
+              />
+              <Button icon="trash" label="Move to trash" iconType="outline" borderless onClick={() => sendTrashMessage()} />
+            </>}
           </>
         }
         footerStart={
         <>
-          <Button icon="return-down-back" iconType="outline" onClick={() => mailbox && openReply(mailbox, message, ownAddress)}>Reply</Button>
+          <Button icon="return-down-back" iconType="outline" disabled={!online} label={online ? undefined : OFFLINE_LABEL} onClick={() => mailbox && openReply(mailbox, message, ownAddress)}>Reply</Button>
           {replyAllExtra > 0 && (
-            <Button icon="return-down-back" iconType="outline" onClick={() => mailbox && openReply(mailbox, message, ownAddress, true)}>Reply all</Button>
+            <Button icon="return-down-back" iconType="outline" disabled={!online} label={online ? undefined : OFFLINE_LABEL} onClick={() => mailbox && openReply(mailbox, message, ownAddress, true)}>Reply all</Button>
           )}
-          <Button icon="return-up-forward" iconType="outline" onClick={() => mailbox && openForward(mailbox, message)}>Forward</Button>
+          <Button icon="return-up-forward" iconType="outline" disabled={!online} label={online ? undefined : OFFLINE_LABEL} onClick={() => mailbox && openForward(mailbox, message)}>Forward</Button>
         </>
         }
         bodyTheme="light"

@@ -5,6 +5,7 @@ import {removeMailbox} from "../../services/mailboxUserService.ts";
 import AddMailboxModal from "./AddMailboxModal.tsx";
 import WarningPopup from "../../components/WarningPopup.tsx";
 import {loadMailboxes, useUserMailboxes} from "../../stores/UserMailbox.store.ts";
+import {OFFLINE_LABEL, useOnline} from "../../stores/Network.store.ts";
 
 export default function SettingsPage() {
 
@@ -14,6 +15,8 @@ export default function SettingsPage() {
   const [selectedMailbox, setSelectedMailbox] = useState("")
 
   const {mailboxes} = useUserMailboxes()
+  // Android app offline: mailboxes can't be added or removed
+  const online = useOnline()
   //
   // async function load() {
   //   const mailboxes = await getMailboxes()
@@ -47,6 +50,8 @@ export default function SettingsPage() {
         <>
           <Button
           variant="primary"
+          disabled={!online}
+          label={online ? undefined : OFFLINE_LABEL}
           onClick={() => setShowAddMailboxModal(true)}
           >Add mailbox</Button>
         </>
@@ -58,7 +63,7 @@ export default function SettingsPage() {
         key={m.id}
         title={m.email}
         description={m.server ? <p className="muted">{m.server}</p> : undefined}
-        trailing={
+        trailing={online &&
           <Button icon="trash" iconType="outline" borderless color="red" onClick={() => removeMailboxPopup(m.email)}/>
         } />
         ))}
