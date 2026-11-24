@@ -32,6 +32,8 @@ export interface MessageBody {
 }
 
 export interface AttachmentInfo {
+  // position in mailparser's attachment list, used to download it or reference it in a draft/forward
+  index: number
   filename?: string
   contentType: string
   size: number
@@ -45,7 +47,12 @@ export interface DraftContent {
   // threading headers of a reply
   inReplyTo?: string
   references?: string[]
+  attachments?: AttachmentRef[]
 }
+
+// a file uploaded beforehand, or an attachment of a message of the user
+// (mailbox left out = the one sending/saving, folder left out = its Drafts folder)
+export type AttachmentRef = {upload: string} | {uid: number, index: number, folder?: string, mailbox?: string}
 
 export interface OutgoingMessage extends DraftContent {
   to: string[]

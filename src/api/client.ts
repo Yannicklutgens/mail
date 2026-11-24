@@ -5,17 +5,6 @@ async function request(
     path: string,
     body?: unknown
 ): Promise<Response> {
-
-  let headers: any = {}
-
-  if(body !== undefined) {
-    headers["Content-Type"] = "application/json"
-  }
-  const token = getAccessToken();
-  if(token !== null) {
-    headers["Authorization"] = `Bearer ${token}`
-  }
-
   const res = await send(method, path, body)
 
   if(res.status === 401 && !path.startsWith("/auth/")) {
@@ -31,8 +20,10 @@ async function send(
 ): Promise<Response> {
   let headers: any = {}
 
+  // a Blob is sent as is (file uploads), anything else as json
+  const raw = body instanceof Blob
   if(body !== undefined) {
-    headers["Content-Type"] = "application/json"
+    headers["Content-Type"] = raw ? "application/octet-stream" : "application/json"
   }
   const token = getAccessToken();
   if(token !== null) {
@@ -43,7 +34,7 @@ async function send(
     method,
     credentials: "include",
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: raw ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
 }
 
@@ -53,4 +44,5 @@ export const api = {
   put: (path: string, body?: unknown) => request("PUT", path, body),
   patch: (path: string, body?: unknown) => request("PATCH", path, body),
   delete: (path: string) => request("DELETE", path),
+  upload: (path: string, file: Blob) => request("POST", path, file),
 };

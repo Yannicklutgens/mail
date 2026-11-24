@@ -1,7 +1,7 @@
 import {api} from "../api/client.ts";
 import type {AutoconfigResult, FolderStatus, MailServerConfig, UserMailbox} from "../models/mailbox.model.ts";
 import {STARRED} from "../models/mailbox.model.ts";
-import type {Message, MessageAction, MessageDetail} from "../models/message.model.ts";
+import type {AttachmentRef, Message, MessageAction, MessageDetail} from "../models/message.model.ts";
 
 export async function getMailboxes() {
   const res = await api.get("/mailboxes")
@@ -57,6 +57,24 @@ export async function getMessage(mailbox: string, folder: string, message: numbe
     return json
   } else {
     return null;
+  }
+}
+
+export async function getAttachmentBlob(mailbox: string, folder: string, message: number, index: number) {
+  const res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages/${message}/attachments/${index}`)
+  return res.status === 200 ? await res.blob() : null
+}
+
+// the upload id, to reference the file as {upload: id} in a draft or send
+export async function uploadAttachment(file: File) {
+  const params = new URLSearchParams({filename: file.name})
+  if(file.type) params.set("type", file.type)
+  const res = await api.upload(`/mailboxes/attachments?${params}`, file)
+  if(res.status === 200) {
+    const json: {id: string} = await res.json()
+    return json.id
+  } else {
+    return null
   }
 }
 
@@ -130,6 +148,7 @@ export interface OutgoingMessage {
   // threading headers of a reply
   inReplyTo?: string
   references?: string[]
+  attachments?: AttachmentRef[]
 }
 
 export async function sendMessage(mailbox: string, message: OutgoingMessage, draftUid?: number) {

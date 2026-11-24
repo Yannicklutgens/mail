@@ -195,3 +195,20 @@
     height: auto;
   }
 }
+
+.compose-attachments {
+  flex-shrink: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  padding: 8px var(--compose-gutter);
+  border-top: 1px solid var(--border);
+}
+
+.compose-attachments .attachment-chip {
+  width: 220px;
+}
+
+.compose-panel.dragging {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}

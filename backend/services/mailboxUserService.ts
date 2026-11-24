@@ -2,15 +2,17 @@ import {getConnection} from "../db/database";
 import {mailserver} from "../mailserver/api";
 import {randomUUID, UUID} from "node:crypto";
 import {decrypt, encrypt} from "../utils/hash";
-import {simpleParser, Source} from "mailparser";
+import {ParsedMail, simpleParser, Source} from "mailparser";
 import {MailboxRecord, MailServerConfig, ServerEndpoint} from "../models/mailbox.model";
 import {FetchMessageObject, ImapFlow, ListResponse, SearchObject} from "imapflow";
 import {env} from "../config/env";
-import {Message, MessageDetail} from "../models/message.model";
+import {AttachmentInfo, AttachmentRef, Message, MessageDetail} from "../models/message.model";
 import {Folder, FolderStatus} from "../models/folder.model";
 import {MessageAction} from "../utils/messageActions";
 import {createTransport} from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer";
+import Mail from "nodemailer/lib/mailer";
+import {getUpload} from "./attachmentStore";
 import {DraftContent, OutgoingMessage} from "../models/message.model";
 
 export async function loginMailbox(email: string, password: string, userid: UUID, server?: MailServerConfig) {
@@ -454,7 +456,9 @@ export async function getMessage(userid: string, mailbox: string, folder: string
           messageId: msg.envelope?.messageId,
           inReplyTo: msg.envelope?.inReplyTo,
           references: parsed.references === undefined ? undefined : [parsed.references].flat(),
-          attachments: parsed.attachments
+          attachments: parsed.attachments.flatMap((a, index): AttachmentInfo[] =>
+            // inline images of the html body are shown there already (as data: urls)
+            a.related ? [] : [{index, filename: a.filename, contentType: a.contentType, size: a.size}])
         }
         return message;
       } finally {
@@ -469,6 +473,80 @@ export async function getMessage(userid: string, mailbox: string, folder: string
   }
 }
 
+// one attachment of a message, with its content. undefined when the message or attachment doesn't exist, null on errors
+export async function getAttachment(userid: string, mailbox: string, folder: string, messageID: number, index: number) {
+  try {
+    const connection = getConnection()
+    const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+      userid,
+      mailbox
+    })
+    if(rows.length === 0) return null
+
+    const client = await getImapClient(rows[0])
+    const parsed = await loadParsedSource(client, folder, messageID)
+    const attachment = parsed?.attachments[index]
+    if(!attachment) return undefined
+    return {
+      filename: attachment.filename || "attachment",
+      contentType: attachment.contentType || "application/octet-stream",
+      content: attachment.content
+    }
+  } catch (error) {
+    console.log(error)
+    return null
+  }
+}
+
+// the whole message parsed, without marking it read (imapflow fetches the source with BODY.PEEK)
+async function loadParsedSource(client: ImapFlow, folder: string, uid: number) {
+  const lock = await client.getMailboxLock(folder)
+  try {
+    const msg = await client.fetchOne(String(uid), {uid: true, source: true}, {uid: true})
+    if(!msg || !msg.source) return null
+    return await simpleParser(msg.source)
+  } finally {
+    lock.release()
+  }
+}
+
+// The files for the attachment refs of a draft/outgoing message, in the same order.
+// mailbox is the one sending/saving, refs without a mailbox of their own point into it.
+// Throws when one can't be found, so a message never goes out without a file the user added.
+async function resolveAttachments(mailbox: MailboxRecord, userid: string, refs: AttachmentRef[] | undefined) {
+  if(!refs || refs.length === 0) return []
+
+  // a forward or draft usually has several attachments from the same message, parse it once
+  const sources = new Map<string, ParsedMail | null>()
+  const result: Mail.Attachment[] = []
+
+  for(const ref of refs) {
+    if("upload" in ref) {
+      const upload = getUpload(userid, ref.upload)
+      if(!upload) throw new Error("Attachment upload not found or expired")
+      result.push({filename: upload.filename, contentType: upload.contentType, content: upload.content})
+      continue
+    }
+
+    let record = mailbox
+    if(ref.mailbox && ref.mailbox !== mailbox.id) {
+      const rows: MailboxRecord[] = await getConnection().query("SELECT * FROM mailbox WHERE id = :mailbox AND user_id = :userid", {
+        userid,
+        mailbox: ref.mailbox
+      })
+      if(rows.length === 0) throw new Error("Attachment mailbox not found")
+      record = rows[0]
+    }
+    const client = await getImapClient(record)
+    const folder = ref.folder ?? await findSpecialFolder(client, "\\Drafts", "Drafts")
+    const key = record.id + "\0" + folder + "\0" + ref.uid
+    if(!sources.has(key)) sources.set(key, await loadParsedSource(client, folder, ref.uid))
+    const attachment = sources.get(key)?.attachments[ref.index]
+    if(!attachment) throw new Error("Attachment not found in " + folder + " uid " + ref.uid)
+    result.push({filename: attachment.filename, contentType: attachment.contentType, content: attachment.content})
+  }
+  return result
+}
 
 export async function updateMessage(userid: string, mailbox: string, folder: string, messageID: number, action: MessageAction) {
   try {
@@ -608,7 +686,8 @@ export async function sendMessage(userid: string, mailbox: string, message: Outg
     if(rows.length > 0) {
 
       const mailboxRecord = rows[0];
-      const raw = await buildRaw(mailboxRecord.email, message, false)
+      const attachments = await resolveAttachments(mailboxRecord, userid, message.attachments)
+      const raw = await buildRaw(mailboxRecord.email, message, attachments, false)
 
       const transporter = getTransportFromMailbox(mailboxRecord)
       await transporter.sendMail({
@@ -658,8 +737,10 @@ export async function saveDraft(userid: string, mailbox: string, draft: DraftCon
     if(rows.length > 0) {
 
       const mailboxRecord = rows[0];
-      const raw = await buildRaw(mailboxRecord.email, draft, true)
       const client = await getImapClient(mailboxRecord)
+      // refs to the previous version of this draft still work here, it's only deleted after the append
+      const attachments = await resolveAttachments(mailboxRecord, userid, draft.attachments)
+      const raw = await buildRaw(mailboxRecord.email, draft, attachments, true)
 
       const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
       const result = await client.append(draftsPath, raw, ["\\Draft", "\\Seen"])
@@ -719,7 +800,7 @@ export async function deleteDraft(userid: string, mailbox: string, draftUid: num
   }
 }
 
-async function buildRaw(from: string, message: DraftContent, isDraft: boolean) {
+async function buildRaw(from: string, message: DraftContent, attachments: Mail.Attachment[], isDraft: boolean) {
   const node = new MailComposer({
     from,
     to: message.to,
@@ -729,7 +810,8 @@ async function buildRaw(from: string, message: DraftContent, isDraft: boolean) {
     text: message.text,
     // replies: lets the recipient's client put it in the same thread
     inReplyTo: message.inReplyTo,
-    references: message.references
+    references: message.references,
+    attachments
   }).compile()
   // drafts keep the Bcc header so it is still there when the draft is opened again
   node.keepBcc = isDraft

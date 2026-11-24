@@ -34,10 +34,15 @@ export interface MessageBody {
 }
 
 export interface AttachmentInfo {
+  index: number
   filename?: string
   contentType: string
   size: number
 }
+
+// mirrors backend/models/message.model.ts: an uploaded file, or an attachment of a message
+// (mailbox left out = the sending one, folder left out = its Drafts folder)
+export type AttachmentRef = {upload: string} | {uid: number, index: number, folder?: string, mailbox?: string}
 
 // mirrors backend/utils/messageActions.ts
 export type MessageAction =

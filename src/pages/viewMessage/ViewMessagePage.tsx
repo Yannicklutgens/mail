@@ -13,6 +13,7 @@ import {
   useMessageDetail
 } from "../../stores/Messages.store.ts";
 import MessageBody from "./MessageBody.tsx";
+import MessageAttachments from "./MessageAttachments.tsx";
 
 export default function ViewMessagePage() {
 
@@ -108,7 +109,7 @@ export default function ViewMessagePage() {
           {replyAllExtra > 0 && (
             <Button icon="return-down-back" iconType="outline" onClick={() => mailbox && openReply(mailbox, message, ownAddress, true)}>Reply all</Button>
           )}
-          <Button icon="return-up-forward" iconType="outline" onClick={() => mailbox && openForward(mailbox, message)}>Forward</Button>
+          <Button icon="return-up-forward" iconType="outline" onClick={() => mailbox && folder && openForward(mailbox, folder, message)}>Forward</Button>
         </>
         }
         bodyTheme="light"
@@ -120,6 +121,9 @@ export default function ViewMessagePage() {
         />
         <div className="avatar-indent" style={{marginTop: 12}}>
           <MessageBody html={message.body.html} text={message.body.text}/>
+          {mailbox && folder && uid !== undefined && (
+            <MessageAttachments mailbox={mailbox} folder={folder} uid={uid} attachments={message.attachments ?? []}/>
+          )}
 
         </div>
       </Panel>
