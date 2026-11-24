@@ -40,6 +40,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       MASTER_PASSWORD: ${MASTER_PASSWORD:?MASTER_PASSWORD must be set in .env}
       APPURL: ${APPURL:-http://localhost:8080}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       SMTP_HOST: ${SMTP_HOST:?SMTP_HOST must be set in .env}
       SMTP_PORT: ${SMTP_PORT:-587}
       IMAP_HOST: ${IMAP_HOST:?IMAP_HOST must be set in .env}

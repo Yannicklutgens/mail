@@ -32,7 +32,10 @@ MessagesHandler.get("/:message", async (req: Request, res: Response) => {
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
   const messageDetail = await getMessage(res.locals.user.id, data.mailboxid, data.folder, data.message)
-  await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, {action: "read", actionOptions: {}})
+  // ?peek=1: fetch without marking it read, used by the app to save recent mail for offline reading
+  if(req.query.peek !== "1") {
+    await updateMessage(res.locals.user.id, data.mailboxid, data.folder, data.message, {action: "read", actionOptions: {}})
+  }
 
   if(messageDetail !== null) {
     return res.status(200).json(messageDetail)

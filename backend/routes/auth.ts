@@ -15,8 +15,20 @@ export const AuthRouter = Router();
 
 AuthRouter.use("/registration", RegistrationRouter);
 
+// The Android app runs on another origin (https://localhost), where the WebView won't send the
+// httpOnly cookie. It says so with X-Client: native, gets the refresh token in the response body
+// and sends it back in the body. The web keeps using the cookie only.
+function isNativeClient(req: Request) {
+    return req.get("X-Client") === "native";
+}
+
+function refreshTokenSource(req: Request) {
+    if (req.cookies?.refresh_token) return req.cookies;
+    return isNativeClient(req) ? req.body : undefined;
+}
+
 AuthRouter.post("/me", async (req: Request, res: Response) => {
-    const { data, error } = validateRequest({ refresh_token: "string" }, req.cookies);
+    const { data, error } = validateRequest({ refresh_token: "string" }, refreshTokenSource(req));
     if (error !== undefined) return res.status(401).json({ message: "No refresh token" });
 
     const verified_row = await verifyRefreshToken(data.refresh_token)
@@ -34,7 +46,11 @@ AuthRouter.post("/me", async (req: Request, res: Response) => {
             path: "/",
             maxAge: 30 * 24 * 60 * 60 * 1000,
         })
-        return res.status(200).json({user, access_token: generateAccessToken(user)})
+        return res.status(200).json({
+            user,
+            access_token: generateAccessToken(user),
+            ...(isNativeClient(req) && { refresh_token: verified_row.token_new }),
+        })
     } else {
         res.clearCookie("refresh_token", {
             httpOnly: true,
@@ -71,7 +87,7 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
                 maxAge: 30 * 24 * 60 * 60 * 1000,
             })
 
-            return res.status(200).json({ user, access_token });
+            return res.status(200).json({ user, access_token, ...(isNativeClient(req) && { refresh_token }) });
         } else {
             return res.status(401).json({ message: "Username or password incorrect" });
         }
@@ -82,7 +98,7 @@ AuthRouter.post("/login", async (req: Request, res: Response) => {
 });
 
 AuthRouter.post("/logout", async (req: Request, res: Response) => {
-    const { data, error } = validateRequest({ refresh_token: "string" }, req.cookies);
+    const { data, error } = validateRequest({ refresh_token: "string" }, refreshTokenSource(req));
     if (error !== undefined) return res.status(401).json({ message: "No refresh token" });
 
     if(await invalidateRefreshToken(data.refresh_token)) {

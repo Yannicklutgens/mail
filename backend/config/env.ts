@@ -12,6 +12,8 @@ export const env = {
   nodeEnv,
   isProduction,
   appUrl: process.env.APPURL || "http://localhost:8080",
+  // origins allowed to call the API with credentials; the Android app runs at https://localhost
+  corsOrigins: (process.env.CORS_ORIGINS || "http://localhost:8080").split(",").map(o => o.trim()).filter(Boolean),
 
   db: {
     host: process.env.DB_HOST || "localhost",

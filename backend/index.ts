@@ -5,12 +5,13 @@ import { AuthRouter } from "./routes/auth";
 import cookieParser from "cookie-parser";
 import {AdminRouter} from "./routes/admin";
 import {MailboxesRouter} from "./routes/mailboxes";
+import {env} from "./config/env";
 
 const app = express();
 
 
 app.use(cors({
-  origin: "http://localhost:8080",
+  origin: env.corsOrigins,
   credentials: true
 }))
 
