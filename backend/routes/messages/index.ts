@@ -3,7 +3,7 @@ import {
   getMessage, getMessages,
   updateMessage
 } from "../../services/mailboxUserService";
-import {validateRequest} from "../../utils/validation";
+import {messageFilterRules, toMessageFilter, validateRequest} from "../../utils/validation";
 import {validateAction} from "../../utils/messageActions";
 
 export const MessagesHandler = Router({mergeParams: true});
@@ -11,10 +11,10 @@ export const MessagesHandler = Router({mergeParams: true});
 // /:mailboxid/:folder/messages/
 
 MessagesHandler.get("/", async (req: Request, res: Response) => {
-  const {data, error} = validateRequest({mailboxid: "uuid", folder: "string", offset: "uint", limit: "number"}, {...req.params, ...req.query});
+  const {data, error} = validateRequest({mailboxid: "uuid", folder: "string", offset: "uint", limit: "number", ...messageFilterRules}, {...req.params, ...req.query});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  const messages = await getMessages(data.mailboxid, res.locals.user.id, data.folder, data.offset, data.limit)
+  const messages = await getMessages(data.mailboxid, res.locals.user.id, data.folder, data.offset, data.limit, toMessageFilter(data))
 
   if(messages !== null) {
     return res.status(200).json(messages)

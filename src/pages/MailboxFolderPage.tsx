@@ -1,18 +1,22 @@
-import {Button, Divider, List, ListItem, PageHeader, Panel, Select, useContextMenu} from "@jannes64/ui";
+import {Button, Divider, Field, List, ListItem, PageHeader, Panel, Select, useContextMenu} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import type {Message, MessageAction} from "../models/message.model.ts";
 import {STARRED} from "../models/mailbox.model.ts";
 import {
   bulkUpdateMessages, deleteMessage,
   getMessage,
   toTime,
-  updateMessage
+  updateMessage,
+  type MessageView
 } from "../services/mailboxUserService.ts";
 import {loadMessages, loadMoreMessages, messagesKey, updateCachedMessages, useFolderMessages} from "../stores/Messages.store.ts";
 import {getFolderSpecialUse, hasNoReadState, useUserMailboxes} from "../stores/UserMailbox.store.ts";
 import {openDraft} from "../stores/Compose.store.ts";
 import {buildFolderTree, folderMenuItems} from "../utils/folders.ts";
+
+type Filter = "all" | "unread" | "starred"
+const SEARCH_DELAY = 400
 
 export default function MailboxFolderPage({all, starred}:{all?: boolean, starred?: boolean}) {
 
@@ -21,8 +25,30 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
   const mailbox = all ? "all" : params.mailbox
   const folder = all ? "INBOX" : starred ? STARRED : params.folder
 
-  const {messages, status, hasMore, loadingMore} = useFolderMessages(mailbox, folder)
+  // filter dropdown + search bar, both checked on the server over the whole folder.
+  // Reset when another folder opens (adjusted during render, so the new folder never loads with the old filter)
+  const scope = `${mailbox}/${folder}`
+  const [filters, setFilters] = useState<{scope: string, filter: Filter, search: string, query: string}>(
+    {scope, filter: "all", search: "", query: ""})
   const [selected, setSelected] = useState<string[]>([])
+  if (filters.scope !== scope) {
+    setFilters({scope, filter: "all", search: "", query: ""})
+    setSelected([])
+  }
+  const {filter, search, query} = filters
+
+  // search runs a little after the last keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => setFilters(f => ({...f, query: f.search.trim()})), SEARCH_DELAY)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  const view = useMemo<MessageView | undefined>(() => filter !== "all" || query
+    ? {filter: filter === "all" ? undefined : filter, q: query || undefined}
+    : undefined, [filter, query])
+  const filtering = view !== undefined
+
+  const {messages, status, hasMore, loadingMore} = useFolderMessages(mailbox, folder, view)
   const loadMoreRef = useRef<HTMLDivElement>(null)
 
   // the starred view has no count from the server, otherwise: all inboxes sums every INBOX, a folder uses its own count
@@ -76,7 +102,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
   }
 
   function refresh() {
-    if (mailbox && folder) loadMessages(mailbox, folder)
+    if (mailbox && folder) loadMessages(mailbox, folder, view)
   }
 
   async function sendBulkUpdate(action: MessageAction) {
@@ -162,12 +188,12 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
     if(!loadMoreRef.current || !mailbox || !folder || !hasMore) return
 
     const observer = new IntersectionObserver(entries => {
-      if(entries[0].isIntersecting) loadMoreMessages(mailbox, folder)
+      if(entries[0].isIntersecting) loadMoreMessages(mailbox, folder, view)
     }, {rootMargin: "200px"})
 
     observer.observe(loadMoreRef.current)
     return () => observer.disconnect()
-  }, [mailbox, folder, hasMore, status])
+  }, [mailbox, folder, hasMore, status, view])
 
   if (!mailbox || !folder) return <Navigate to="/mail/all" replace />
 
@@ -175,6 +201,18 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
   <div>
     <PageHeader
       title={starred ? "Starred" : folder}
+      actions={
+        <Field>
+          <input
+            type="search"
+            placeholder={`Search in ${starred ? "Starred" : all ? "all inboxes" : folder}`}
+            aria-label="Search messages"
+            value={search}
+            onChange={e => setFilters(f => ({...f, search: e.target.value}))}
+            onKeyDown={e => { if (e.key === "Escape") setFilters(f => ({...f, search: "", query: ""})) }}
+          />
+        </Field>
+      }
     />
 
     <Panel scroll="panel">
@@ -184,9 +222,10 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
         onSelectedChange={values => setSelected(values as string[])}
         header={
         <>
-          <Select>
-            <option>All</option>
-            <option>Unread</option>
+          <Select value={filter} onChange={e => setFilters(f => ({...f, filter: e.target.value as Filter}))} aria-label="Filter messages">
+            <option value="all">All</option>
+            {showReadState && <option value="unread">Unread</option>}
+            {!isStarred && <option value="starred">Starred</option>}
           </Select>
           {showReadState && <>
             <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "read"})} />
@@ -196,7 +235,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
           <Button icon="trash" label={isTrash ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: isTrash ? "delete" : "trash"})}/>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => refresh()} />
           <Divider orientation="vertical" />
-          <p>{messages.length} / {totalMessages}</p>
+          <p>{filtering ? `${messages.length}${hasMore ? "+" : ""} results` : `${messages.length} / ${totalMessages}`}</p>
         </>
         }
       >
@@ -204,7 +243,9 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
           <p className="muted">Loading Messages</p>
         ) : status === "error" ? (
             <p className="error-text">Messages failed to load</p>
-        ):( messages.map(message => {
+        ) : messages.length === 0 ? (
+            <p className="muted">{filtering ? "No messages match" : "No messages"}</p>
+        ) : ( messages.map(message => {
           const messageFolder = folderOf(message)
           // drafts open in the compose panel; in the starred view that depends on the message's own folder
           const isDraft = isDrafts || getFolderSpecialUse(mailboxes, message.mailboxID, messageFolder) === "\\Drafts"

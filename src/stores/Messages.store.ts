@@ -1,5 +1,5 @@
 import {useEffect, useSyncExternalStore} from "react";
-import {getMessage, getMessages} from "../services/mailboxUserService.ts";
+import {getMessage, getMessages, type MessageView} from "../services/mailboxUserService.ts";
 import type {Message, MessageDetail} from "../models/message.model.ts";
 import type {FolderEntry, FolderKey, MessageEntry, MessageKey, MessagesState} from "../models/state.model.ts";
 
@@ -15,8 +15,11 @@ function emit() {
   listeners.forEach(l => l())
 }
 
-export function messagesKey(mailbox: string, folder = ""): FolderKey {
-  return `${mailbox}/${folder}`
+// A filtered/searched list is cached apart from the plain folder, under the folder key + "?..."
+export function messagesKey(mailbox: string, folder = "", view?: MessageView): FolderKey {
+  const base: FolderKey = `${mailbox}/${folder}`
+  if (!view?.filter && !view?.q) return base
+  return `${base}?${new URLSearchParams({filter: view.filter ?? "", q: view.q ?? ""})}`
 }
 
 export function messageKey(mailbox: string, folder: string, uid: number): MessageKey {
@@ -31,14 +34,14 @@ function setFolderEntry(key: FolderKey, entry: FolderEntry) {
 
 const PAGE_SIZE = 50
 
-export function loadMessages(mailbox: string, folder = "") {
-  const key = messagesKey(mailbox, folder)
+export function loadMessages(mailbox: string, folder = "", view?: MessageView) {
+  const key = messagesKey(mailbox, folder, view)
   const running = folderJobs.get(key)
   if (running) return running
 
   if (!state.messages[key]) setFolderEntry(key, {messages: [], status: "loading", hasMore: true, loadingMore: false})
 
-  const job = getMessages(mailbox, folder, 0, PAGE_SIZE).then(messages => {
+  const job = getMessages(mailbox, folder, 0, PAGE_SIZE, view).then(messages => {
     if (messages) setFolderEntry(key, {messages, status: "loaded", hasMore: messages.length === PAGE_SIZE, loadingMore: false})
     else setFolderEntry(key, {...state.messages[key], status: "error", loadingMore: false})
   }).finally(() => folderJobs.delete(key))
@@ -47,8 +50,8 @@ export function loadMessages(mailbox: string, folder = "") {
   return job
 }
 
-export function loadMoreMessages(mailbox: string, folder = "") {
-  const key = messagesKey(mailbox, folder)
+export function loadMoreMessages(mailbox: string, folder = "", view?: MessageView) {
+  const key = messagesKey(mailbox, folder, view)
   const running = folderJobs.get(key)
   if (running) return running
 
@@ -57,7 +60,7 @@ export function loadMoreMessages(mailbox: string, folder = "") {
 
   setFolderEntry(key, {...entry, loadingMore: true})
 
-  const job = getMessages(mailbox, folder, entry.messages.length, PAGE_SIZE).then(messages => {
+  const job = getMessages(mailbox, folder, entry.messages.length, PAGE_SIZE, view).then(messages => {
     const current = state.messages[key]
     if (!messages) return setFolderEntry(key, {...current, loadingMore: false})
 
@@ -70,9 +73,15 @@ export function loadMoreMessages(mailbox: string, folder = "") {
   return job
 }
 
+// also updates the filtered/searched lists of the same folder (keys "<key>?..."),
+// so read/star/trash changes show up in whichever list is open
 export function updateCachedMessages(key: FolderKey, fn: (m: Message[]) => Message[]) {
-  const entry = state.messages[key]
-  if (entry) setFolderEntry(key, {...entry, messages: fn(entry.messages)})
+  const keys = (Object.keys(state.messages) as FolderKey[]).filter(k => k === key || k.startsWith(key + "?"))
+  if (keys.length === 0) return
+  const messages = {...state.messages}
+  for (const k of keys) messages[k] = {...messages[k], messages: fn(messages[k].messages)}
+  state = {...state, messages}
+  emit()
 }
 
 // Message Details
@@ -124,12 +133,13 @@ function subscribe(listener: () => void) {
 }
 
 const EMPTY_FOLDER: FolderEntry = {messages: [], status: "loading", hasMore: true, loadingMore: false}
-export function useFolderMessages(mailbox?: string, folder?: string) {
-  const key = mailbox && folder ? messagesKey(mailbox, folder) : null
+export function useFolderMessages(mailbox?: string, folder?: string, view?: MessageView) {
+  const key = mailbox && folder ? messagesKey(mailbox, folder, view) : null
   const entry = useSyncExternalStore(subscribe, () => (key && state.messages[key]) || EMPTY_FOLDER)
   useEffect(() => {
-    if (mailbox && folder) loadMessages(mailbox, folder)
-  }, [mailbox, folder])
+    if (mailbox && folder) loadMessages(mailbox, folder, view)
+    // key covers the view's contents, the object itself is new on every render
+  }, [key])
   return entry
 }
 

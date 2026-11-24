@@ -2,7 +2,7 @@ import {Router, Request, Response} from "express";
 import {requireAuth} from "../middleware/requireAuth";
 import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
-import {isValidAddress, optional, validateRequest} from "../utils/validation";
+import {isValidAddress, messageFilterRules, optional, toMessageFilter, validateRequest} from "../utils/validation";
 import {validateAction} from "../utils/messageActions";
 import {
   bulkUpdateMessages,
@@ -78,10 +78,10 @@ MailboxesRouter.get("/autoconfig", async (req: Request, res: Response) => {
 })
 
 MailboxesRouter.get("/all", async (req: Request, res: Response) => {
-  const {data, error} = validateRequest({offset: "uint", limit: "number"}, req.query);
+  const {data, error} = validateRequest({offset: "uint", limit: "number", ...messageFilterRules}, req.query);
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  const messages = await getAllMessages(res.locals.user.id, data.offset, data.limit)
+  const messages = await getAllMessages(res.locals.user.id, data.offset, data.limit, toMessageFilter(data))
   if(!messages) {
     return res.status(500).json({message: "Internal server error"})
   } else {
@@ -91,10 +91,10 @@ MailboxesRouter.get("/all", async (req: Request, res: Response) => {
 
 // starred messages from all folders, for servers without a \Flagged folder of their own
 MailboxesRouter.get("/:mailboxid/starred", async (req: Request, res: Response) => {
-  const {data, error} = validateRequest({mailboxid: "uuid", offset: "uint", limit: "number"}, {...req.params, ...req.query});
+  const {data, error} = validateRequest({mailboxid: "uuid", offset: "uint", limit: "number", ...messageFilterRules}, {...req.params, ...req.query});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
-  const messages = await getStarredMessages(res.locals.user.id, data.mailboxid, data.offset, data.limit)
+  const messages = await getStarredMessages(res.locals.user.id, data.mailboxid, data.offset, data.limit, toMessageFilter(data))
   if(!messages) {
     return res.status(500).json({message: "Internal server error"})
   } else {

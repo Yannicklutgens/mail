@@ -23,14 +23,24 @@ export async function getFolderStatus(mailboxid: string) {
   }
 }
 
-export async function getMessages(mailbox: string, folder: string = "", offset: number = 0, limit: number = 50) {
+// filter dropdown + search bar of the folder list, checked on the server over the whole folder
+export interface MessageView {
+  q?: string
+  filter?: "unread" | "starred"
+}
+
+export async function getMessages(mailbox: string, folder: string = "", offset: number = 0, limit: number = 50, view?: MessageView) {
+  const params = new URLSearchParams({offset: String(offset), limit: String(limit)})
+  if(view?.q) params.set("q", view.q)
+  if(view?.filter) params.set("filter", view.filter)
+
   let res: Response | null = null
   if(mailbox === "all") {
-    res = await api.get(`/mailboxes/all?offset=${offset}&limit=${limit}`)
+    res = await api.get(`/mailboxes/all?${params}`)
   } else if(folder === STARRED) {
-    res = await api.get(`/mailboxes/${mailbox}/starred?offset=${offset}&limit=${limit}`)
+    res = await api.get(`/mailboxes/${mailbox}/starred?${params}`)
   } else {
-    res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages?offset=${offset}&limit=${limit}`)
+    res = await api.get(`/mailboxes/${mailbox}/${encodeURIComponent(folder)}/messages?${params}`)
   }
   if(res.status === 200) {
     const json: Message[] = await res.json()

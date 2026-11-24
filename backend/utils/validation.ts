@@ -28,6 +28,17 @@ export type Rule = "string" | "password" | "text" | "number" | "uint" | "number[
 // the key may be left out; when it is present it has to pass the inner rule
 export const optional = (rule: Rule): Rule => ({optional: rule});
 
+// ?q=...&filter=... of the message list routes: search text (no control characters, they'd break the IMAP command)
+// and the filter dropdown
+export const messageFilterRules: Record<string, Rule> = {
+  q: optional((v: any) => typeof v === "string" && v.trim().length > 0 && v.trim().length <= 200 && !/[\x00-\x1f\x7f]/.test(v)),
+  filter: optional((v: any) => v === "unread" || v === "starred"),
+};
+
+export function toMessageFilter(data: {q?: string, filter?: "unread" | "starred"}) {
+  return {q: data.q?.trim(), filter: data.filter};
+}
+
 const stringChecks: Record<string, (value: string) => boolean> = {
   email: isValidEmail,
   username: isValidUsername,

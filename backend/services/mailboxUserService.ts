@@ -4,7 +4,7 @@ import {randomUUID, UUID} from "node:crypto";
 import {decrypt, encrypt} from "../utils/hash";
 import {simpleParser, Source} from "mailparser";
 import {MailboxRecord, MailServerConfig, ServerEndpoint} from "../models/mailbox.model";
-import {FetchMessageObject, ImapFlow, ListResponse} from "imapflow";
+import {FetchMessageObject, ImapFlow, ListResponse, SearchObject} from "imapflow";
 import {env} from "../config/env";
 import {Message, MessageDetail} from "../models/message.model";
 import {Folder, FolderStatus} from "../models/folder.model";
@@ -72,7 +72,27 @@ export async function logoutMailbox(email: string, userid: UUID) {
   }
 }
 
-export async function getMessages(mailboxid: string, userid: string, folder: string, offset: number, limit: number) {
+// filter dropdown + search bar of the folder list
+export interface MessageFilter {
+  q?: string
+  filter?: "unread" | "starred"
+}
+
+// IMAP search for a filter, null when there's nothing to filter on
+function searchCriteria(client: ImapFlow, f: MessageFilter | undefined): SearchObject | null {
+  if(!f || (!f.q && !f.filter)) return null
+  const criteria: SearchObject = {}
+  if(f.filter === "unread") criteria.seen = false
+  if(f.filter === "starred") criteria.flagged = true
+  if(f.q) {
+    // Gmail's own search is far faster than IMAP SEARCH there, and it stays within the selected folder
+    if(client.capabilities.has("X-GM-EXT-1")) criteria.gmraw = f.q
+    else criteria.or = [{subject: f.q}, {from: f.q}, {to: f.q}, {body: f.q}]
+  }
+  return criteria
+}
+
+export async function getMessages(mailboxid: string, userid: string, folder: string, offset: number, limit: number, f?: MessageFilter) {
   try {
     const connection = getConnection()
     const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
@@ -94,10 +114,22 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
         // sort on received date instead of sequence number, a moved message gets the highest
         // sequence number in its new folder but keeps its internal date.
         // Only the newest part of the folder is checked, all of Gmail's All Mail would be far too slow
-        const from = Math.max(1, total - (offset + limit + 200) + 1)
+        const window = offset + limit + 200
         const dates: {uid: number, time: number}[] = []
-        for await (const msg of client.fetch(`${from}:*`, {uid: true, internalDate: true})) {
-          dates.push({uid: msg.uid, time: toTime(msg.internalDate)})
+        const criteria = searchCriteria(client, f)
+        if (criteria) {
+          // filtered: same idea, the newest matches (highest uids) of the search result
+          const uids = await client.search(criteria, {uid: true})
+          if (!uids || uids.length === 0) return messages
+          const newest = uids.sort((a, b) => b - a).slice(0, window)
+          for await (const msg of client.fetch(newest.join(","), {uid: true, internalDate: true}, {uid: true})) {
+            dates.push({uid: msg.uid, time: toTime(msg.internalDate)})
+          }
+        } else {
+          const from = Math.max(1, total - window + 1)
+          for await (const msg of client.fetch(`${from}:*`, {uid: true, internalDate: true})) {
+            dates.push({uid: msg.uid, time: toTime(msg.internalDate)})
+          }
         }
         dates.sort((a, b) => b.time - a.time || b.uid - a.uid)
         const page = dates.slice(offset, offset + limit).map(d => d.uid)
@@ -124,7 +156,7 @@ export async function getMessages(mailboxid: string, userid: string, folder: str
 
 // Starred messages from every folder, for servers without a \Flagged folder of their own (Gmail has one).
 // Each message carries its folder, since uids are only unique per folder.
-export async function getStarredMessages(userid: string, mailboxid: string, offset: number, limit: number) {
+export async function getStarredMessages(userid: string, mailboxid: string, offset: number, limit: number, f?: MessageFilter) {
   try {
     const connection = getConnection()
     const rows: MailboxRecord[] = await connection.query("SELECT * FROM mailbox WHERE id = :mailboxid AND user_id = :userid", {
@@ -142,11 +174,14 @@ export async function getStarredMessages(userid: string, mailboxid: string, offs
       folder.specialUse !== "\\Trash" && folder.specialUse !== "\\Junk"
     )
 
+    // everything here is starred already, so only search and unread narrow it down
+    const criteria: SearchObject = {...searchCriteria(client, {...f, filter: f?.filter === "unread" ? "unread" : undefined}), flagged: true}
+
     const starred: {folder: string, uid: number, time: number}[] = []
     for(const folder of folders) {
       const lock = await client.getMailboxLock(folder.path)
       try {
-        const uids = await client.search({flagged: true}, {uid: true})
+        const uids = await client.search(criteria, {uid: true})
         if(!uids || uids.length === 0) continue
         for await (const msg of client.fetch(uids.join(","), {uid: true, internalDate: true}, {uid: true})) {
           starred.push({folder: folder.path, uid: msg.uid, time: toTime(msg.internalDate)})
@@ -351,7 +386,7 @@ export async function getFolderStatus(userid: string, mailboxid: string) {
   }
 }
 
-export async function getAllMessages(userid: string, offset: number, limit: number) {
+export async function getAllMessages(userid: string, offset: number, limit: number, f?: MessageFilter) {
   const mailboxes = await getMailboxes(userid)
 
   if(!mailboxes) {
@@ -360,7 +395,7 @@ export async function getAllMessages(userid: string, offset: number, limit: numb
 
   // each mailbox has its own connection, so they can load side by side
   const messages: Message[] = (await Promise.all(
-    mailboxes.map(mailbox => getMessages(mailbox.id, userid, "inbox", 0, offset + limit))
+    mailboxes.map(mailbox => getMessages(mailbox.id, userid, "inbox", 0, offset + limit, f))
   )).flatMap(m => m ?? [])
 
   messages.sort((a,b) => toTime(b.date) - toTime(a.date))
