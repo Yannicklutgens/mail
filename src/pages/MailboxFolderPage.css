@@ -1,0 +1,17 @@
+/* bulk action buttons of the folder list toolbar: a group only so mobile can hide them */
+.folder-bulk {
+  display: contents;
+}
+
+/* "50 / 270" must not break over two lines */
+.folder-count {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  /* no room for greyed-out buttons: they appear once a row is selected */
+  .folder-bulk:not(.has-selection),
+  .folder-count-divider {
+    display: none;
+  }
+}

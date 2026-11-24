@@ -170,3 +170,21 @@ export function toTime(date: string | Date | undefined) {
   const day = d.toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"})
   return `${day} ${time}`
 }
+
+// short date for message lists, like Gmail: time today, "Yesterday", "23 Nov" this year, "23 Nov 2025" before.
+// toTime has the full date for a tooltip
+export function toListTime(date: string | Date | undefined) {
+  if (!date) return ""
+  const d = new Date(date)
+  if (Number.isNaN(d.getTime())) return ""
+
+  const startOfToday = new Date()
+  startOfToday.setHours(0, 0, 0, 0)
+  const startOfYesterday = new Date(startOfToday)
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1)
+
+  if (d >= startOfToday) return d.toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"})
+  if (d >= startOfYesterday) return "Yesterday"
+  if (d.getFullYear() === startOfToday.getFullYear()) return d.toLocaleDateString(undefined, {day: "numeric", month: "short"})
+  return d.toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"})
+}

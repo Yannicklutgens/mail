@@ -1,4 +1,4 @@
-import {Button, Divider, Field, List, ListItem, PageHeader, Panel, Select, useContextMenu} from "@jannes64/ui";
+import {Button, Divider, List, ListItem, PageHeader, Panel, SearchInput, Select, useContextMenu} from "@jannes64/ui";
 import {Navigate, useParams} from "react-router-dom";
 import {useEffect, useMemo, useRef, useState} from "react";
 import type {Message, MessageAction} from "../models/message.model.ts";
@@ -6,6 +6,7 @@ import {STARRED} from "../models/mailbox.model.ts";
 import {
   bulkUpdateMessages, deleteMessage,
   getMessage,
+  toListTime,
   toTime,
   updateMessage,
   type MessageView
@@ -14,6 +15,7 @@ import {loadMessages, loadMoreMessages, messagesKey, updateCachedMessages, useFo
 import {getFolderSpecialUse, hasNoReadState, useUserMailboxes} from "../stores/UserMailbox.store.ts";
 import {openDraft} from "../stores/Compose.store.ts";
 import {buildFolderTree, folderMenuItems} from "../utils/folders.ts";
+import "./MailboxFolderPage.css";
 
 type Filter = "all" | "unread" | "starred"
 const SEARCH_DELAY = 400
@@ -202,22 +204,20 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
     <PageHeader
       title={starred ? "Starred" : folder}
       actions={
-        <Field>
-          <input
-            type="search"
-            placeholder={`Search in ${starred ? "Starred" : all ? "all inboxes" : folder}`}
-            aria-label="Search messages"
-            value={search}
-            onChange={e => setFilters(f => ({...f, search: e.target.value}))}
-            onKeyDown={e => { if (e.key === "Escape") setFilters(f => ({...f, search: "", query: ""})) }}
-          />
-        </Field>
+        <SearchInput
+          placeholder={`Search in ${starred ? "Starred" : all ? "all inboxes" : folder}`}
+          aria-label="Search messages"
+          value={search}
+          onChange={e => setFilters(f => ({...f, search: e.target.value}))}
+          onClear={() => setFilters(f => ({...f, search: "", query: ""}))}
+        />
       }
     />
 
     <Panel scroll="panel">
       <List
         selectable
+        hideTrailingOnMobile
         selected={selected}
         onSelectedChange={values => setSelected(values as string[])}
         header={
@@ -227,15 +227,18 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
             {showReadState && <option value="unread">Unread</option>}
             {!isStarred && <option value="starred">Starred</option>}
           </Select>
-          {showReadState && <>
-            <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "read"})} />
-            <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "unread"})} />
-          </>}
-          <Button icon="star" label="Star" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "star"})} />
-          <Button icon="trash" label={isTrash ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: isTrash ? "delete" : "trash"})}/>
+          {/* on mobile only shown once something is selected, see MailboxFolderPage.css */}
+          <span className={"folder-bulk" + (selected.length > 0 ? " has-selection" : "")}>
+            {showReadState && <>
+              <Button icon="mail-open" label="Mark as read" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "read"})} />
+              <Button icon="mail-unread" label="Mark as unread" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "unread"})} />
+            </>}
+            <Button icon="star" label="Star" iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: "star"})} />
+            <Button icon="trash" label={isTrash ? "Delete" : "Move to trash"} iconType="outline" borderless color={selected.length>0?"white":"#555"} onClick={() => sendBulkUpdate({action: isTrash ? "delete" : "trash"})}/>
+          </span>
           <Button icon="refresh" label="Refresh" iconType="outline" borderless onClick={() => refresh()} />
-          <Divider orientation="vertical" />
-          <p>{filtering ? `${messages.length}${hasMore ? "+" : ""} results` : `${messages.length} / ${totalMessages}`}</p>
+          <Divider orientation="vertical" className="folder-count-divider" />
+          <p className="folder-count">{filtering ? `${messages.length}${hasMore ? "+" : ""} results` : `${messages.length} / ${totalMessages}`}</p>
         </>
         }
       >
@@ -278,7 +281,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
               ? message.to?.map(a => a.name?.trim() || a.address).join(", ")
               : message.from?.name?.trim() || message.from?.address}
             meta={
-              <p className="muted">{toTime(message.date)}</p>
+              <p className="muted" title={toTime(message.date)}>{toListTime(message.date)}</p>
             }
             trailing={<>
               {showReadState && (
