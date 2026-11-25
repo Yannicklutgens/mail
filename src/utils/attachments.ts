@@ -1,3 +1,6 @@
+import {isNative} from "../platform.ts";
+import {saveFileNative} from "../nativeFiles.ts";
+
 // the backend's upload limit (backend/services/attachmentStore.ts)
 export const MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024
 
@@ -36,4 +39,12 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.remove()
   // the download has started by the time the click returns, but give slow browsers a moment
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+// Download: the browser's download, in the Android app a file in Documents/Mail.
+// Returns where the app saved it (nothing in the browser, it shows its own download)
+export async function saveAttachment(blob: Blob, filename: string): Promise<string | undefined> {
+  if (isNative) return await saveFileNative(blob, filename)
+  downloadBlob(blob, filename)
+  return undefined
 }
