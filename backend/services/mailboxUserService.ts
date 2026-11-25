@@ -31,7 +31,8 @@ export async function loginMailbox(email: string, password: string, userid: UUID
       id: randomUUID(),
       user_id: userid,
       email: email,
-      username: server?.username ?? null,
+      // display name, set later in the mailbox settings (server.username is a login name)
+      username: null,
       password_cipher: encrypt(password),
       imap_host: server?.imap.host ?? null,
       imap_port: server?.imap.port ?? null,
@@ -240,6 +241,23 @@ export async function getMailboxes(userid: string) {
       userid
     })
     return rows;
+  } catch (error) {
+    console.log(error)
+    return null
+  }
+}
+
+// display name and signature, null clears them. False when the mailbox isn't the user's
+export async function updateMailboxSettings(userid: string, mailboxid: string, settings: {username?: string | null, signature?: string | null}) {
+  const fields = (["username", "signature"] as const).filter(key => settings[key] !== undefined)
+  if(fields.length === 0) return true
+  try {
+    const connection = getConnection()
+    const result = await connection.query(
+      `UPDATE mailbox SET ${fields.map(key => `${key} = :${key}`).join(", ")} WHERE id = :mailboxid AND user_id = :userid`,
+      {...settings, mailboxid, userid}
+    )
+    return result.affectedRows > 0
   } catch (error) {
     console.log(error)
     return null
@@ -687,15 +705,12 @@ export async function sendMessage(userid: string, mailbox: string, message: Outg
 
       const mailboxRecord = rows[0];
       const attachments = await resolveAttachments(mailboxRecord, userid, message.attachments)
-      const raw = await buildRaw(mailboxRecord.email, message, attachments, false)
+      const raw = await buildRaw(fromAddress(mailboxRecord), message, attachments, false)
 
       const transporter = getTransportFromMailbox(mailboxRecord)
       await transporter.sendMail({
         envelope: {
-          from: {
-            name: mailboxRecord.username || mailboxRecord.email.split("@")[0],
-            address: mailboxRecord.email
-          },
+          from: mailboxRecord.email,
           to: [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])]
         },
         raw
@@ -743,7 +758,7 @@ export async function saveDraft(userid: string, mailbox: string, draft: DraftCon
       const client = await getImapClient(mailboxRecord)
       // refs to the previous version of this draft still work here, it's only deleted after the append
       const attachments = await resolveAttachments(mailboxRecord, userid, draft.attachments)
-      const raw = await buildRaw(mailboxRecord.email, draft, attachments, true)
+      const raw = await buildRaw(fromAddress(mailboxRecord), draft, attachments, true)
 
       const draftsPath = await findSpecialFolder(client, "\\Drafts", "Drafts")
       const result = await client.append(draftsPath, raw, ["\\Draft", "\\Seen"])
@@ -803,7 +818,12 @@ export async function deleteDraft(userid: string, mailbox: string, draftUid: num
   }
 }
 
-async function buildRaw(from: string, message: DraftContent, attachments: Mail.Attachment[], isDraft: boolean) {
+// the From header: "Display Name <address>"
+function fromAddress(mailbox: MailboxRecord) {
+  return {name: mailbox.username || mailbox.email.split("@")[0], address: mailbox.email}
+}
+
+async function buildRaw(from: {name: string, address: string}, message: DraftContent, attachments: Mail.Attachment[], isDraft: boolean) {
   const node = new MailComposer({
     from,
     to: message.to,

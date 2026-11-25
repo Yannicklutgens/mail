@@ -11,6 +11,10 @@ export interface UserMailbox {
   id: UUID;
   // imap host for mailboxes on another server, undefined for our own server
   server?: string;
+  // display name in the From header (the local part of the address when not set)
+  username?: string;
+  // plain text, added below new messages in the compose window
+  signature?: string;
   folders: Folder[]
 }
 

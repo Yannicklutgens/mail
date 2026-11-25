@@ -132,6 +132,12 @@ export async function getAutoconfig(email: string) {
   }
 }
 
+// display name and signature, an empty string clears them
+export async function updateMailbox(id: string, settings: {username: string, signature: string}) {
+  const res = await api.patch("/mailboxes/" + id, settings)
+  return res.status === 200
+}
+
 export async function removeMailbox(email: string) {
   const res = await api.post("/mailboxes/logout", {
     email

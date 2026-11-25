@@ -112,7 +112,7 @@ export default function UserDetailModal({onSave, onClose, user}: {onSave: () => 
       <div className="page-actions" style={{ marginTop: 16 }}>
         <Button
           variant="primary"
-          onClick={() => updateUser}
+          onClick={updateUser}
         >Save User</Button>
         <Button
           variant="default"

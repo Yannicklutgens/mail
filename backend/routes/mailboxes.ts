@@ -19,6 +19,7 @@ import {
   logoutMailbox,
   saveDraft,
   sendMessage,
+  updateMailboxSettings,
 } from "../services/mailboxUserService";
 import {MailServerConfig, UserMailbox} from "../models/mailbox.model";
 import {AttachmentRef} from "../models/message.model";
@@ -188,12 +189,36 @@ MailboxesRouter.get("/", async (req: Request, res: Response) => {
         email: mailbox.email,
         id: mailbox.id,
         server: mailbox.imap_host ?? undefined,
+        username: mailbox.username ?? undefined,
+        signature: mailbox.signature ?? undefined,
         folders: await getFolders(res.locals.user.id, mailbox.id) || []
       }))
     )
 
     return res.status(200).json(userMailboxes)
   }
+})
+
+interface MailboxSettingsInput { mailboxid: string, username?: string | null, signature?: string | null }
+
+// display name and signature; an empty value (or null) clears it
+MailboxesRouter.patch("/:mailboxid", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<MailboxSettingsInput>({
+    mailboxid: "uuid",
+    username: optional((v: any) => v === null || (typeof v === "string" && v.length <= 255 && !/[\x00-\x1f\x7f]/.test(v))),
+    signature: optional((v: any) => v === null || (typeof v === "string" && v.length <= 10000)),
+  }, {...req.body, ...req.params});
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const clean = (v: string | null | undefined) => v === undefined ? undefined : v?.trim() || null
+  const result = await updateMailboxSettings(res.locals.user.id, data.mailboxid, {
+    username: clean(data.username),
+    // only trailing whitespace: leading blank lines or indentation can be on purpose
+    signature: data.signature === undefined ? undefined : data.signature?.replace(/\s+$/, "") || null,
+  })
+  if(result === null) return res.status(500).json({message: "Internal server error"})
+  if(!result) return res.status(404).json({message: "Mailbox not found"})
+  return res.status(200).json({message: "Mailbox updated"})
 })
 
 interface BatchInput { folder: string, messages: {mailbox: string, ids: number[]}[] }
