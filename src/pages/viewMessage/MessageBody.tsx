@@ -1,5 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {collapseHtmlQuote, textToHtml} from "./quotes.ts";
+import {isNative} from "../../platform.ts";
+import {openLinkNative} from "../../nativeLinks.ts";
 
 export default function MessageBody({html, text}: {html?: string | boolean; text?: string}) {
   const ref = useRef<HTMLIFrameElement>(null)
@@ -15,6 +17,18 @@ export default function MessageBody({html, text}: {html?: string | boolean; text
   function setup(doc: Document) {
     if (observedDoc.current === doc) return
     observedDoc.current = doc
+
+    // Android app: target=_blank does nothing in the WebView, open links natively.
+    // The listener goes away with the document when the message changes
+    if (isNative) {
+      doc.addEventListener("click", e => {
+        const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
+        // jumps within the mail keep working as they are
+        if (!a || a.getAttribute("href")?.startsWith("#")) return
+        e.preventDefault()
+        openLinkNative(a.href)
+      })
+    }
 
     // images resize the document as they arrive, the observer picks that up
     const measure = () => setHeight(doc.documentElement.scrollHeight)
