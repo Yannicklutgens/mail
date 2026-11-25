@@ -58,7 +58,7 @@ export default function AddMailboxModal({onSave, onClose}: {onSave: () => void, 
   async function sendAddMailbox() {
     setError("")
     setSaving(true)
-    const config = custom ? {...server, username: server.username?.trim() || undefined} : undefined
+    const config = custom ? server : undefined
     if(await addMailbox(email.trim(), password, config)) {
       onSave()
       onClose()
@@ -145,13 +145,6 @@ export default function AddMailboxModal({onSave, onClose}: {onSave: () => void, 
         <>
           {endpointFields("imap", "Incoming server (IMAP)")}
           {endpointFields("smtp", "Outgoing server (SMTP)")}
-          <Field label="Username" hint="Only if it differs from the email address">
-            <input
-              value={server.username ?? ""}
-              onChange={e => setServer(prev => ({...prev, username: e.target.value}))}
-              style={{width: "100%"}}
-            />
-          </Field>
         </>
       )}
 

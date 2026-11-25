@@ -17,6 +17,10 @@ export interface UserMailbox {
   email: string;
   // imap host for mailboxes on another server, undefined for the server from .env
   server?: string;
+  // display name in the From header, the local part of the address when not set
+  username?: string;
+  // plain text, added below new messages in the compose window
+  signature?: string;
   folders: Folder[]
 }
 
@@ -38,7 +42,9 @@ export interface MailboxRecord {
   id: UUID;
   user_id: UUID;
   email: string;
+  // display name, not the login (that's always the email address)
   username: string | null;
+  signature: string | null;
   password_cipher: string;
   imap_host: string | null;
   imap_port: number | null;

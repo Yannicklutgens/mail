@@ -20,9 +20,22 @@ function splitAddresses(value: string) {
   return value.split(/[,;]/).map(a => a.trim()).filter(Boolean);
 }
 
-function isEmpty(draft: ComposeDraft) {
-  return !draft.to.trim() && !draft.cc.trim() && !draft.bcc.trim() && !draft.subject.trim() && !draft.body.trim() &&
+// signature: the block compose put in the body, a body with only that counts as empty
+function isEmpty(draft: ComposeDraft, signature = "") {
+  const body = signature ? draft.body.replace(signature, "") : draft.body;
+  return !draft.to.trim() && !draft.cc.trim() && !draft.bcc.trim() && !draft.subject.trim() && !body.trim() &&
     draft.attachments.length === 0;
+}
+
+// "-- " on its own line is the usual signature separator, mail clients recognise it
+function signatureBlock(signature: string | undefined) {
+  return signature ? `\n\n-- \n${signature}` : "";
+}
+
+// new messages, replies and forwards start with an empty line to type on, the signature goes right below it
+// (above the quoted text); anything else (a prefilled body) gets it at the end
+function insertSignature(body: string, block: string) {
+  return body === "" || body.startsWith("\n\n") ? block + body : body + block;
 }
 
 // refs: the newest location of each attachment (by key), which can be newer than the snapshot's
@@ -64,6 +77,32 @@ function ComposeWindow() {
     updateDraft({from: current.id});
   }, [draft.from, mailboxes, routeMailbox]);
 
+  // Signature of the From mailbox: added to a fresh window, swapped when From changes (as long as the
+  // user didn't edit it). Reopened drafts already have theirs in the text.
+  const signatureMailbox = useRef<string | undefined>(undefined);
+  const signature = useRef("");
+  useEffect(() => {
+    if (!draft.from || mailboxes.length === 0 || signatureMailbox.current === draft.from) return;
+    const first = signatureMailbox.current === undefined;
+    signatureMailbox.current = draft.from;
+    const block = signatureBlock(mailboxes.find(m => m.id === draft.from)?.signature);
+
+    if (first && initialDraftUid !== undefined) {
+      // only remember it, so a From change can swap it
+      signature.current = block && draft.body.includes(block) ? block : "";
+      return;
+    }
+    const previous = signature.current;
+    if (previous && !draft.body.includes(previous)) {
+      // edited: leave the text alone
+      signature.current = "";
+      return;
+    }
+    signature.current = block;
+    if (previous === block) return;
+    updateDraft({body: previous ? draft.body.replace(previous, block) : insertSignature(draft.body, block)});
+  }, [draft.from, draft.body, mailboxes, initialDraftUid]);
+
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
@@ -97,7 +136,7 @@ function ComposeWindow() {
         ? {mailbox: draftMailbox.current, uid: draftUid.current} : undefined;
       const replaceUid = previous ? undefined : draftUid.current;
 
-      if (isEmpty(snapshot)) {
+      if (isEmpty(snapshot, signature.current)) {
         if (previous) await deleteDraft(previous.mailbox, previous.uid);
         else if (replaceUid) await deleteDraft(snapshot.from, replaceUid);
         draftUid.current = undefined;

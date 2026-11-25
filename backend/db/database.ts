@@ -18,7 +18,7 @@ const pool: Pool = createPool({
 });
 
 // Run in order after init.sql, each one only once (tracked in _setup_log)
-const MIGRATIONS = ["002_mailbox_servers"];
+const MIGRATIONS = ["002_mailbox_servers", "003_mailbox_signature"];
 
 export function getConnection(): Pool {
     return pool;
