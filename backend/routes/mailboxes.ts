@@ -1,4 +1,4 @@
-import {Router, Request, Response} from "express";
+import express, {Router, Request, Response} from "express";
 import {requireAuth} from "../middleware/requireAuth";
 import {requireRole} from "../middleware/requireRole";
 import {Role} from "../models/user.model";
@@ -21,9 +21,11 @@ import {
   sendMessage,
 } from "../services/mailboxUserService";
 import {MailServerConfig, UserMailbox} from "../models/mailbox.model";
+import {AttachmentRef} from "../models/message.model";
 import {findServerConfig} from "../services/mailAutoconfigService";
 import {isUUID} from "../utils/uuid";
 import {MessagesHandler} from "./messages";
+import {MAX_UPLOAD_SIZE, storeUpload} from "../services/attachmentStore";
 
 export const MailboxesRouter = Router();
 
@@ -58,6 +60,25 @@ MailboxesRouter.post("/logout", async (req: Request, res: Response) => {
     return res.status(200).json({message: "Logout success"})
   } else {
     return res.status(500).json({message: "Failed to logout"})
+  }
+})
+
+// A file for the compose window, the body is the file itself. Sent as application/octet-stream with the
+// real type in ?type=, so express.json doesn't pick up .json files.
+// Returns an id that send/drafts take as {upload: id}.
+MailboxesRouter.post("/attachments", express.raw({type: "application/octet-stream", limit: MAX_UPLOAD_SIZE}), async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<{filename: string, type?: string}>({
+    filename: (v: any) => typeof v === "string" && v.trim().length > 0 && v.length <= 255 && !/[\x00-\x1f\x7f]/.test(v),
+    type: optional((v: any) => typeof v === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(v) && v.length <= 127)
+  }, req.query);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+  if(!Buffer.isBuffer(req.body)) return res.status(400).json({message: "Invalid body"});
+
+  const id = storeUpload(res.locals.user.id, data.filename.trim(), data.type ?? "application/octet-stream", req.body)
+  if(id) {
+    return res.status(200).json({id})
+  } else {
+    return res.status(413).json({message: "Too many attachments uploaded"})
   }
 })
 
@@ -194,7 +215,7 @@ MailboxesRouter.post("/messages/batch", async (req: Request, res: Response) => {
 
 })
 
-interface SendInput { mailboxid: string, to: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number, inReplyTo?: string, references?: string[] }
+interface SendInput { mailboxid: string, to: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number, inReplyTo?: string, references?: string[], attachments?: AttachmentRef[] }
 
 MailboxesRouter.post("/:mailboxid/send", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<SendInput>({
@@ -206,7 +227,8 @@ MailboxesRouter.post("/:mailboxid/send", async (req: Request, res: Response) => 
     text: optional("text"),
     draftUid: optional("number"),
     inReplyTo: optional(isMessageId),
-    references: optional(isMessageIdList)
+    references: optional(isMessageIdList),
+    attachments: optional(isAttachmentRefList)
   }, {...req.params, ...req.body});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
@@ -218,7 +240,7 @@ MailboxesRouter.post("/:mailboxid/send", async (req: Request, res: Response) => 
   }
 })
 
-interface DraftInput { mailboxid: string, to?: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number, inReplyTo?: string, references?: string[] }
+interface DraftInput { mailboxid: string, to?: string[], cc?: string[], bcc?: string[], subject?: string, text?: string, draftUid?: number, inReplyTo?: string, references?: string[], attachments?: AttachmentRef[] }
 
 MailboxesRouter.post("/:mailboxid/drafts", async (req: Request, res: Response) => {
   const {data, error} = validateRequest<DraftInput>({
@@ -230,7 +252,8 @@ MailboxesRouter.post("/:mailboxid/drafts", async (req: Request, res: Response) =
     text: optional("text"),
     draftUid: optional("number"),
     inReplyTo: optional(isMessageId),
-    references: optional(isMessageIdList)
+    references: optional(isMessageIdList),
+    attachments: optional(isAttachmentRefList)
   }, {...req.params, ...req.body});
   if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
 
@@ -293,4 +316,12 @@ function isMessageGroups(v: any): boolean {
   Array.isArray(m.ids) && m.ids.length > 0 &&
   m.ids.every((n: any) => Number.isInteger(n) && n > 0)
   )
+}
+function isAttachmentRefList(v: any): boolean {
+  return Array.isArray(v) && v.length <= 20 && v.every(r => typeof r === "object" && r !== null && (
+    (Object.keys(r).length === 1 && typeof r.upload === "string" && isUUID(r.upload)) ||
+    (Number.isInteger(r.uid) && r.uid > 0 && Number.isInteger(r.index) && r.index >= 0 &&
+      (r.folder === undefined || (typeof r.folder === "string" && r.folder.length > 0 && r.folder.length <= 1000)) &&
+      (r.mailbox === undefined || (typeof r.mailbox === "string" && isUUID(r.mailbox))))
+  ))
 }

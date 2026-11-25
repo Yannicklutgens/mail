@@ -1,5 +1,6 @@
 import {Request, Response, Router} from "express";
 import {
+  getAttachment,
   getMessage, getMessages,
   updateMessage
 } from "../../services/mailboxUserService";
@@ -43,6 +44,23 @@ MessagesHandler.get("/:message", async (req: Request, res: Response) => {
   } else {
     return res.status(500).json({message: "Internal server error"})
   }
+})
+
+interface AttachmentInput extends MessageInput { index: number }
+MessagesHandler.get("/:message/attachments/:index", async (req: Request, res: Response) => {
+  const {data, error} = validateRequest<AttachmentInput>({mailboxid: "uuid", folder: "string", message: "number", index: "uint"}, req.params);
+  if(error !== undefined) return res.status(400).json({message: `Invalid ${error}`});
+
+  const attachment = await getAttachment(res.locals.user.id, data.mailboxid, data.folder, data.message, data.index)
+  if(attachment === undefined) return res.status(404).json({message: "Attachment not found"})
+  if(attachment === null) return res.status(500).json({message: "Internal server error"})
+
+  // attachments are whatever the sender put in, never let the browser run one (e.g. html) as part of the app
+  res.set("X-Content-Type-Options", "nosniff")
+  res.set("Content-Security-Policy", "sandbox")
+  res.attachment(attachment.filename)
+  res.type(attachment.contentType)
+  return res.status(200).send(attachment.content)
 })
 
 MessagesHandler.delete("/:message", async (req: Request, res: Response) => {

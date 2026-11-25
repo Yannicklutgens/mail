@@ -1,9 +1,13 @@
 import {useEffect, useRef, useState} from "react";
+import type {DragEvent} from "react";
 import {useMatch} from "react-router-dom";
 import {Button, Select} from "@jannes64/ui";
-import {closeCompose, setComposeMode, updateDraft, useCompose} from "../../stores/Compose.store.ts";
-import type {ComposeDraft} from "../../stores/Compose.store.ts";
-import {deleteDraft, saveDraft, sendMessage} from "../../services/mailboxUserService.ts";
+import {closeCompose, setComposeMode, updateAttachments, updateDraft, useCompose} from "../../stores/Compose.store.ts";
+import type {ComposeAttachment, ComposeDraft} from "../../stores/Compose.store.ts";
+import {deleteDraft, saveDraft, sendMessage, uploadAttachment} from "../../services/mailboxUserService.ts";
+import type {AttachmentRef} from "../../models/message.model.ts";
+import AttachmentChip, {AttachmentChipButton} from "../AttachmentChip.tsx";
+import {formatSize, MAX_ATTACHMENT_SIZE} from "../../utils/attachments.ts";
 import {useUserMailboxes} from "../../stores/UserMailbox.store.ts";
 import {loadMessages} from "../../stores/Messages.store.ts";
 import "./ComposePanel.css";
@@ -18,10 +22,16 @@ function splitAddresses(value: string) {
 }
 
 function isEmpty(draft: ComposeDraft) {
-  return !draft.to.trim() && !draft.cc.trim() && !draft.bcc.trim() && !draft.subject.trim() && !draft.body.trim();
+  return !draft.to.trim() && !draft.cc.trim() && !draft.bcc.trim() && !draft.subject.trim() && !draft.body.trim() &&
+    draft.attachments.length === 0;
 }
 
-function toPayload(draft: ComposeDraft) {
+// refs: the newest location of each attachment (by key), which can be newer than the snapshot's
+// (an upload that finished after it, or the draft version a save just wrote)
+function toPayload(draft: ComposeDraft, refs: Map<string, AttachmentRef>) {
+  const attachments = draft.attachments
+    .map(a => refs.get(a.key) ?? a.ref)
+    .filter((r): r is AttachmentRef => r !== undefined);
   const cc = splitAddresses(draft.cc);
   const bcc = splitAddresses(draft.bcc);
   return {
@@ -32,6 +42,7 @@ function toPayload(draft: ComposeDraft) {
     text: draft.body,
     ...(draft.inReplyTo && {inReplyTo: draft.inReplyTo}),
     ...(draft.references && draft.references.length > 0 && {references: draft.references}),
+    ...(attachments.length > 0 && {attachments}),
   };
 }
 
@@ -42,7 +53,7 @@ export default function ComposePanel() {
 }
 
 function ComposeWindow() {
-  const {mode, draft, draftUid: initialDraftUid} = useCompose();
+  const {mode, draft, draftUid: initialDraftUid, session} = useCompose();
   const {mailboxes} = useUserMailboxes();
   const routeMailbox = useMatch("/mail/:mailbox/*")?.params.mailbox;
   const [showCcBcc, setShowCcBcc] = useState(() => !!(draft.cc || draft.bcc));
@@ -65,31 +76,49 @@ function ComposeWindow() {
   const saveChain = useRef<Promise<void>>(Promise.resolve());
   const closed = useRef(false);
 
+  // Where the backend finds each attachment, by key: first the upload, then the attachment in the saved draft
+  // (the upload is only kept for a while, and every save replaces the draft the previous refs point to)
+  const refs = useRef(new Map<string, AttachmentRef>(
+    draft.attachments.flatMap(a => a.ref ? [[a.key, a.ref] as const] : [])
+  ));
+  const uploads = useRef(new Map<string, Promise<void>>());
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const uploading = draft.attachments.some(a => a.status === "uploading");
+
   // Saves run one after another, because each save replaces the previous draft uid
   function queueSave(snapshot: ComposeDraft) {
     saveChain.current = saveChain.current.then(async () => {
       const json = JSON.stringify(snapshot);
       if (json === lastSaved.current || !snapshot.from) return;
 
-      // From changed: the old draft lives in another mailbox
-      if (draftUid.current && draftMailbox.current !== snapshot.from) {
-        await deleteDraft(draftMailbox.current, draftUid.current);
-        draftUid.current = undefined;
-      }
+      // From changed: the old draft lives in another mailbox. It's removed after the new one is saved,
+      // its attachments are still needed for that
+      const previous = draftUid.current && draftMailbox.current !== snapshot.from
+        ? {mailbox: draftMailbox.current, uid: draftUid.current} : undefined;
+      const replaceUid = previous ? undefined : draftUid.current;
 
       if (isEmpty(snapshot)) {
-        if (draftUid.current) await deleteDraft(snapshot.from, draftUid.current);
+        if (previous) await deleteDraft(previous.mailbox, previous.uid);
+        else if (replaceUid) await deleteDraft(snapshot.from, replaceUid);
         draftUid.current = undefined;
         lastSaved.current = json;
         return;
       }
 
       if (!closed.current) setSaveStatus("saving");
-      const uid = await saveDraft(snapshot.from, toPayload(snapshot), draftUid.current);
+      const payload = toPayload(snapshot, refs.current);
+      const uid = await saveDraft(snapshot.from, payload, replaceUid);
       if (uid) {
+        if (previous) await deleteDraft(previous.mailbox, previous.uid);
         draftUid.current = uid;
         draftMailbox.current = snapshot.from;
         lastSaved.current = json;
+        // the attachments now live in the new draft, in the order they were sent
+        let index = 0;
+        for (const a of snapshot.attachments) {
+          if (refs.current.get(a.key) ?? a.ref) refs.current.set(a.key, {mailbox: snapshot.from, uid, index: index++});
+        }
         if (!closed.current) setSaveStatus("saved");
       } else if (!closed.current) {
         setSaveStatus("error");
@@ -98,15 +127,68 @@ function ComposeWindow() {
     return saveChain.current;
   }
 
+  function addFiles(files: File[]) {
+    const added: {file: File, attachment: ComposeAttachment}[] = files.map(file => ({
+      file,
+      attachment: {
+        key: crypto.randomUUID(),
+        filename: file.name,
+        contentType: file.type || "application/octet-stream",
+        size: file.size,
+        ...(file.size > MAX_ATTACHMENT_SIZE
+          ? {status: "error" as const, error: `Too large (max ${formatSize(MAX_ATTACHMENT_SIZE)})`}
+          : {status: "uploading" as const}),
+      },
+    }));
+    updateAttachments(session, list => [...list, ...added.map(a => a.attachment)]);
+
+    for (const {file, attachment} of added) {
+      if (attachment.status !== "uploading") continue;
+      const key = attachment.key;
+      const upload = uploadAttachment(file).then(id => {
+        if (id) refs.current.set(key, {upload: id});
+        updateAttachments(session, list => list.map(a => a.key !== key ? a : id
+          ? {...a, status: "ready", ref: {upload: id}}
+          : {...a, status: "error", error: "Upload failed"}));
+      }).catch(() => {
+        updateAttachments(session, list => list.map(a => a.key === key ? {...a, status: "error", error: "Upload failed"} : a));
+      }).finally(() => uploads.current.delete(key));
+      uploads.current.set(key, upload);
+    }
+  }
+
+  function removeAttachment(key: string) {
+    refs.current.delete(key);
+    updateAttachments(session, list => list.filter(a => a.key !== key));
+  }
+
+  function waitForUploads() {
+    return Promise.all(uploads.current.values());
+  }
+
+  function handleDragOver(e: DragEvent) {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    setDragging(true);
+  }
+
+  function handleDrop(e: DragEvent) {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    setDragging(false);
+    addFiles([...e.dataTransfer.files]);
+  }
+
   // Autosave a little after the last change
   // Android app offline: drafts can't be saved, the text stays in the window and is saved once back online
   const online = useOnline();
 
   useEffect(() => {
-    if (sending || !online) return;
+    // wait for uploads, saving without the file would only cost a save
+    if (sending || uploading || !online) return;
     const timer = setTimeout(() => queueSave(draft), AUTOSAVE_DELAY);
     return () => clearTimeout(timer);
-  }, [draft, sending, online]);
+  }, [draft, sending, uploading, online]);
 
   const minimized = mode === "minimized";
   const maximized = mode === "maximized";
@@ -124,7 +206,8 @@ function ComposeWindow() {
 
   function handleClose() {
     closed.current = true;
-    queueSave(draft).then(refreshDrafts);
+    // files still uploading are kept: they are in refs once done
+    waitForUploads().then(() => queueSave(draft)).then(refreshDrafts);
     closeCompose();
   }
 
@@ -139,21 +222,23 @@ function ComposeWindow() {
 
   async function handleSend() {
     setSendError("");
-    const payload = toPayload(draft);
-    if (payload.to.length === 0) {
+    if (splitAddresses(draft.to).length === 0) {
       setSendError("Add at least one recipient");
+      return;
+    }
+    if (draft.attachments.some(a => a.status === "error")) {
+      setSendError("Remove the attachments that failed first");
       return;
     }
 
     setSending(true);
+    await waitForUploads();
     await saveChain.current;
-    // a draft saved under another From mailbox has to be removed separately
-    if (draftUid.current && draftMailbox.current !== draft.from) {
-      await deleteDraft(draftMailbox.current, draftUid.current);
-      draftUid.current = undefined;
-    }
+    // a draft saved under another From mailbox has to be removed separately, after sending (it may hold attachments)
+    const otherMailbox = !!draftUid.current && draftMailbox.current !== draft.from;
 
-    if (await sendMessage(draft.from, payload, draftUid.current)) {
+    if (await sendMessage(draft.from, toPayload(draft, refs.current), otherMailbox ? undefined : draftUid.current)) {
+      if (otherMailbox && draftUid.current) await deleteDraft(draftMailbox.current, draftUid.current);
       closed.current = true;
       if (draftUid.current) refreshDrafts();
       closeCompose();
@@ -166,7 +251,12 @@ function ComposeWindow() {
   return (
     <>
       {maximized && <div className="compose-backdrop" onClick={() => setComposeMode("normal")} />}
-      <div className={"compose-panel" + (minimized ? " minimized" : "") + (maximized ? " maximized" : "")}>
+      <div
+        className={"compose-panel" + (minimized ? " minimized" : "") + (maximized ? " maximized" : "") + (dragging ? " dragging" : "")}
+        onDragOver={handleDragOver}
+        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+        onDrop={handleDrop}
+      >
         <div className="compose-header" onClick={toggleMinimized}>
           <span className="compose-title">{draft.subject || "New Message"}</span>
           <div className="compose-header-actions" onClick={e => e.stopPropagation()}>
@@ -236,11 +326,38 @@ function ComposeWindow() {
               />
             </div>
 
+            {draft.attachments.length > 0 && (
+              <div className="compose-attachments attachment-list">
+                {draft.attachments.map(a => (
+                  <AttachmentChip
+                    key={a.key}
+                    filename={a.filename}
+                    contentType={a.contentType}
+                    size={a.size}
+                    busy={a.status === "uploading"}
+                    error={a.error}
+                    action={<AttachmentChipButton icon="close" label="Remove" onClick={() => removeAttachment(a.key)} disabled={sending} />}
+                  />
+                ))}
+              </div>
+            )}
+
             <div className="compose-footer">
               <div className="compose-footer-start">
-                <Button variant="primary" icon="send" iconPosition="end" onClick={handleSend} disabled={sending || !online} label={online ? undefined : OFFLINE_LABEL}>
+                <Button variant="primary" icon="send" iconPosition="end" onClick={handleSend} disabled={sending || uploading || !online} label={online ? undefined : OFFLINE_LABEL}>
                   {sending ? "Sending…" : "Send"}
                 </Button>
+                <Button borderless icon="attach" label={online ? "Attach files" : OFFLINE_LABEL} onClick={() => fileInput.current?.click()} disabled={sending || !online} />
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={e => {
+                    addFiles([...(e.target.files ?? [])]);
+                    e.target.value = "";
+                  }}
+                />
                 {sendError ? (
                   <span className="compose-status error">{sendError}</span>
                 ) : (

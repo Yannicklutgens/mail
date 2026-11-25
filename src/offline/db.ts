@@ -101,12 +101,8 @@ interface StoredMessage {
 
 export function saveMessage(messageKey: string, message: MessageDetail) {
   return safe(async () => {
-    // attachment contents can be megabytes, only name/type/size are shown
-    const slim: MessageDetail = {
-      ...message,
-      attachments: message.attachments.map(a => ({filename: a.filename, contentType: a.contentType, size: a.size})),
-    }
-    const stored: StoredMessage = {message: slim, savedAt: Date.now()}
+    // the detail only holds attachment info (index, name, type, size), the contents are downloaded separately
+    const stored: StoredMessage = {message, savedAt: Date.now()}
     await promisify((await store(MESSAGES, "readwrite")).put(stored, key(messageKey)))
     await prune()
   }, undefined)

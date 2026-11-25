@@ -1,7 +1,19 @@
 import {useSyncExternalStore} from "react";
-import type {MessageAddressObject, MessageDetail} from "../models/message.model.ts";
+import type {AttachmentRef, MessageAddressObject, MessageDetail} from "../models/message.model.ts";
 
 export type ComposeMode = "normal" | "minimized" | "maximized";
+
+export interface ComposeAttachment {
+  // stays the same while ref changes (upload -> saved draft), identifies the file in the window
+  key: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  status: "uploading" | "ready" | "error";
+  error?: string;
+  // where the backend finds the file, set once ready
+  ref?: AttachmentRef;
+}
 
 export interface ComposeDraft {
   from: string;
@@ -10,6 +22,7 @@ export interface ComposeDraft {
   bcc: string;
   subject: string;
   body: string;
+  attachments: ComposeAttachment[];
   // replies only, not shown: makes the answer land in the same thread
   inReplyTo?: string;
   references?: string[];
@@ -25,7 +38,7 @@ export interface ComposeState {
   session: number;
 }
 
-const emptyDraft: ComposeDraft = {from: "", to: "", cc: "", bcc: "", subject: "", body: ""};
+const emptyDraft: ComposeDraft = {from: "", to: "", cc: "", bcc: "", subject: "", body: "", attachments: []};
 
 let state: ComposeState = {open: false, mode: "normal", draft: emptyDraft, session: 0};
 
@@ -49,6 +62,18 @@ function joinAddresses(list: MessageAddressObject[] | undefined) {
   return (list ?? []).map(a => a.address).filter(Boolean).join(", ");
 }
 
+// the attachments of a received message or saved draft, referenced where they are
+function messageAttachments(mailbox: string, message: MessageDetail, folder?: string): ComposeAttachment[] {
+  return (message.attachments ?? []).map(a => ({
+    key: crypto.randomUUID(),
+    filename: a.filename || "attachment",
+    contentType: a.contentType,
+    size: a.size,
+    status: "ready",
+    ref: {mailbox, uid: message.uid, index: a.index, ...(folder && {folder})},
+  }));
+}
+
 // Open a saved draft from the Drafts folder in the panel
 export function openDraft(mailbox: string, uid: number, message: MessageDetail) {
   openCompose({
@@ -58,6 +83,7 @@ export function openDraft(mailbox: string, uid: number, message: MessageDetail) 
     bcc: joinAddresses(message.bcc),
     subject: message.subject ?? "",
     body: message.body.text ?? "",
+    attachments: messageAttachments(mailbox, message),
     inReplyTo: message.inReplyTo,
     references: message.references,
   }, uid);
@@ -133,7 +159,7 @@ export function openReply(mailbox: string, message: MessageDetail, ownAddress: s
   });
 }
 
-export function openForward(mailbox: string, message: MessageDetail) {
+export function openForward(mailbox: string, folder: string, message: MessageDetail) {
   const header = [
     "---------- Forwarded message ---------",
     `From: ${formatAddress(message.from)}`,
@@ -147,6 +173,7 @@ export function openForward(mailbox: string, message: MessageDetail) {
     from: mailbox,
     subject: prefixSubject(message.subject, "Fwd:", /^(fwd?|fw):/i),
     body: `\n\n${header}\n\n${originalText(message)}\n`,
+    attachments: messageAttachments(mailbox, message, folder),
   });
 }
 
@@ -160,6 +187,13 @@ export function setComposeMode(mode: ComposeMode) {
 
 export function updateDraft(patch: Partial<ComposeDraft>) {
   setState({...state, draft: {...state.draft, ...patch}});
+}
+
+// Change the attachment list of the window that's open in this session, based on the current list:
+// uploads finish after other changes, or after the window was closed (then nothing happens)
+export function updateAttachments(session: number, change: (list: ComposeAttachment[]) => ComposeAttachment[]) {
+  if (!state.open || state.session !== session) return;
+  setState({...state, draft: {...state.draft, attachments: change(state.draft.attachments)}});
 }
 
 export function resetCompose() {
