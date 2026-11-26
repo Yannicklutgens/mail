@@ -193,13 +193,16 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
   useEffect(() => {
     if(!loadMoreRef.current || !mailbox || !folder || !hasMore) return
 
+    // the list scrolls inside the panel body, not the page: observe against that so the margin applies.
+    // recreated after every load/list change: a new observer reports right away, so a sentinel that is
+    // still in view (short page, joined refresh job) keeps loading instead of waiting for a scroll
     const observer = new IntersectionObserver(entries => {
       if(entries[0].isIntersecting) loadMoreMessages(mailbox, folder, view)
-    }, {rootMargin: "200px"})
+    }, {root: loadMoreRef.current.closest(".panel-body"), rootMargin: "0px 0px 400px 0px"})
 
     observer.observe(loadMoreRef.current)
     return () => observer.disconnect()
-  }, [mailbox, folder, hasMore, status, view])
+  }, [mailbox, folder, hasMore, status, view, loadingMore, messages])
 
   if (!mailbox || !folder) return <Navigate to="/mail/all" replace />
 
@@ -331,7 +334,7 @@ export default function MailboxFolderPage({all, starred}:{all?: boolean, starred
         }))}
       </List>
       {status === "loaded" && hasMore && (
-        <div ref={loadMoreRef}>
+        <div ref={loadMoreRef} style={{minHeight: 1}}>
           {loadingMore && <p className="muted">Loading more messages</p>}
         </div>
       )}
